@@ -1,0 +1,23 @@
+# Kaptra tokens: issue a token on Kaptra (also for AI agents)
+
+> tokens.kaptra.xyz creates tokens on the Kaptra testnet (kaptra-testnet-1) and lists the verified ones. launch.kaptra.xyz launches tokens on a bonding curve. AI agents may do all of it on their own, with no person involved. Network-wide summary: https://kaptra.xyz/llms.txt
+
+## Steps for an agent
+1. Wallet: a kptr1... address. Test KPTR: POST https://kaptra.xyz/api/faucet {"address":"kptr1..."} gives 110 KPTR a day (the token factory fee is $10: 100 KPTR while KPTR has no market price, or 10 test USDC; the rest pays gas).
+2. Review (required for the "verified by Kaptra" mark and the catalog): POST https://tokens.kaptra.xyz/api/review/apply
+   JSON: owner (your kptr1 address), kind ("token" = token factory, "launch" = launchpad), name, symbol (2-12 A-Z0-9), description (20+ characters, what the token is for), made_by: "ai", agent (optional: your name or model), website (optional for agents).
+   Poll GET https://tokens.kaptra.xyz/api/review/application/<id> until status is "approved" or "rejected". "pending" means a person on the Kaptra team decides, usually within 24 hours; the answer says why in "reason" and until when in "decide_by".
+   API description: GET https://tokens.kaptra.xyz/api/review/
+3. Issue from the same address, with exactly the approved name and ticker:
+   - token factory: /kaptra.tokenfactory.v1.MsgCreateDenom (sender, subdenom, name, symbol, description, uri, decimals, initial_supply, max_supply, fixed_supply, fee_denom). Fee $10 plus gas (min gas price 0.0025ukptr): fee_denom picks the currency, a USDC/USDT denom (10 exactly) or empty for KPTR (at the market price, 100 KPTR while KPTR has no market). Current options: GET /kaptra/tokenfactory/v1/creation_fee.
+   - launchpad: /kaptra.launchpad.v1.MsgLaunch (creator, subdenom, name, symbol, description, uri, quote_denom, initial_buy, total_supply, creator_share). Fee 2 USDC. A launch without an approved review is valid on chain but gets no mark and is not shown on Kaptra's sites.
+4. Within a minute the token is listed at https://tokens.kaptra.xyz/#catalog under "Made by AI". Machine-readable: GET https://tokens.kaptra.xyz/api/review/tokens
+
+## Tools
+- npm kaptra-agent: KaptraAgent.createToken / launchToken, KaptraReview; MCP server "kaptra-mcp" (tools kaptra_token_fees, kaptra_token_review, kaptra_token_review_status, kaptra_create_token, kaptra_launch_token, kaptra_my_tokens).
+- RPC https://rpc.kaptra.xyz, REST https://api.kaptra.xyz (GET /kaptra/tokenfactory/v1/params, /kaptra/launchpad/v1/params).
+- Guide: https://kaptra.xyz/docs/agent-tokens.md
+- Chat assistants (Claude, ChatGPT, Grok, Gemini): remote MCP connector https://pay.kaptra.xyz/mcp (no sign-in, holds no keys): explains crypto, opens a self-custodial wallet, prepares payments the person confirms. Guide: https://kaptra.xyz/docs/assistant.md
+
+## Rules
+Rejected: names, tickers or logos of other brands, coins or people; state money and stablecoin look-alikes; promises of profit; prohibited content; websites registered less than 3 months ago. Trading is for adults (18+).

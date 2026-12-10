@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ru" data-app="pay" class="kx-wait">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaptra Pay — кабинет продавца</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#3fb950; --warn:#d29922; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 1000px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; } h2 { font-size: 18px; margin: 32px 0 12px; }
+  .muted { color: var(--muted); }
+  form { display:flex; gap:8px; flex-wrap:wrap; margin: 20px 0; }
+  input { flex:1 1 260px; padding:10px 12px; background:var(--card); border:1px solid var(--line); border-radius:8px; color:var(--text); font:inherit; }
+  button { padding:10px 18px; border:0; border-radius:8px; background:var(--accent); color:#04140a; font-weight:600; cursor:pointer; }
+  .tiles { display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:12px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  .tile b { display:block; font-size:24px; margin-top:4px; font-variant-numeric: tabular-nums; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); font-variant-numeric: tabular-nums; }
+  th { color:var(--muted); font-weight:500; font-size:13px; }
+  td.num { text-align:right; white-space:nowrap; }
+  .scroll { overflow-x:auto; border-radius:10px; } th.num { text-align:right; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  pre { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; overflow:auto; }
+  .err { color: var(--warn); }
+  .tabs button { background:var(--card); color:var(--text); border:1px solid var(--line); margin-right:6px; font-weight:500; }
+  .tabs button.on { border-color: var(--accent); color: var(--accent); }
+  .short { max-width: 140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:inline-block; vertical-align:bottom; }
+</style>
+<link rel="icon" href="https://kaptra.xyz/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&display=swap">
+<link rel="stylesheet" href="kaptra-theme.css">
+<script src="kaptra-i18n.js" defer></script>
+<script src="kaptra-ui.js" defer></script>
+</head>
+<body>
+<main>
+  <h1>Kaptra Pay</h1>
+  <p class="muted">Приём оплаты от ИИ-агентов по HTTP 402 (стандарт x402). Деньги приходят сразу на ваш адрес, выводить ничего не нужно. Комиссия сети удерживается автоматически.</p>
+
+  <form id="f">
+    <input id="addr" placeholder="Ваш адрес kptr1…" required pattern="kptr1[0-9a-z]{38,58}">
+    <input id="fac" placeholder="Адрес фасилитатора" value="http://127.0.0.1:4020">
+    <button>Показать</button>
+  </form>
+  <p id="msg" class="muted"></p>
+
+  <section id="out" hidden>
+    <div class="tiles">
+      <div class="tile"><span class="muted">Платежей</span><b id="t-count">0</b></div>
+      <div class="tile"><span class="muted">Получено</span><b id="t-recv">0</b></div>
+      <div class="tile"><span class="muted">Комиссия сети</span><b id="t-fees">0</b></div>
+      <div class="tile"><span class="muted">Ставка комиссии</span><b id="t-rate">—</b></div>
+    </div>
+
+    <h2>Последние платежи</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Блок</th><th>Счёт</th><th>Плательщик</th><th>Агент</th><th class="num">Сумма</th><th class="num">Комиссия</th><th>Транзакция</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+  </section>
+
+  <h2>Подключение</h2>
+  <div class="tabs"><button class="on" data-t="node">Node.js</button><button data-t="py">Python</button><button data-t="hook">Вебхук</button></div>
+  <pre id="code"></pre>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const fmt = (u) => {
+  const m = /^(\d+)(.*)$/.exec(String(u || "0"));
+  if (!m) return u;
+  if (m[2] === "ukptr" || m[2] === "") { const v = BigInt(m[1]); const f = (v % 1000000n).toString().padStart(6, "0").replace(/0+$/, ""); return (v / 1000000n) + (f ? "." + f : "") + " KPTR"; }
+  return m[1] + " " + m[2];
+};
+const sum = (cs) => (cs && cs.length ? cs.map((c) => fmt(c.amount + c.denom)).join(", ") : "0");
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+const snippets = {
+  node: (a, f) => `// npm install kaptra-pay
+import express from "express";
+import { kaptraPaywall } from "kaptra-pay/server";
+
+const app = express();
+app.get("/answer", kaptraPaywall({
+  payTo: "${a}",
+  price: { kptr: "0.05" },          // цена за запрос
+  facilitator: "${f}",
+  description: "Ответ от моего ИИ",
+  webhook: { url: "https://мой-сайт/hook", secret: process.env.KAPTRA_WEBHOOK_SECRET },
+}), (req, res) => res.json({ answer: 42, paidBy: req.kaptraPayment.payer }));
+app.listen(3000);`,
+  py: (a, f) => `# pip install kaptra-pay fastapi uvicorn
+from fastapi import FastAPI, Request
+from kaptra_pay import KaptraPaywall, Price
+
+app = FastAPI()
+app.add_middleware(KaptraPaywall,
+    pay_to="${a}",
+    facilitator="${f}",
+    routes={"/answer": Price.kptr("0.05")})
+
+@app.get("/answer")
+def answer(request: Request):
+    return {"answer": 42, "paid_by": request.scope["kaptra_payment"]["payer"]}`,
+  hook: () => `// Kaptra-Signature: t=<время>,v1=<HMAC-SHA256 от "<время>.<тело>">
+import { verifyWebhook } from "kaptra-pay/server";
+app.post("/hook", express.text({ type: "*/*" }), (req, res) => {
+  if (!verifyWebhook(process.env.KAPTRA_WEBHOOK_SECRET, req.get("kaptra-signature"), req.body)) return res.sendStatus(400);
+  const { type, data } = JSON.parse(req.body);   // type = "invoice.paid"
+  // data: invoiceId, payer, amount, asset, transaction, resource
+  res.sendStatus(200);
+});
+# Python: from kaptra_pay import verify_webhook`,
+};
+let tab = "node";
+const showCode = () => { $("code").textContent = snippets[tab]($("addr").value || "kptr1…", $("fac").value); };
+document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b)); tab = b.dataset.t; showCode();
+});
+$("addr").oninput = $("fac").oninput = showCode;
+
+async function load(e) {
+  e && e.preventDefault();
+  const a = $("addr").value.trim(), f = $("fac").value.trim().replace(/\/$/, "");
+  localStorage.setItem("kaptra-pay", JSON.stringify({ a, f }));
+  $("msg").textContent = "Загрузка…"; $("msg").className = "muted";
+  try {
+    const [st, list] = await Promise.all([
+      fetch(`${f}/merchant/${a}`).then((r) => r.json()),
+      fetch(`${f}/merchant/${a}/payments`).then((r) => r.json()),
+    ]);
+    if (st.error) throw new Error(st.error);
+    $("t-count").textContent = st.payments;
+    $("t-recv").textContent = sum(st.received);
+    $("t-fees").textContent = sum(st.fees);
+    $("t-rate").textContent = (st.feeBps / 100) + "%";
+    $("rows").innerHTML = (Array.isArray(list) ? list : []).map((p) => `<tr>
+      <td>${esc(p.height)}</td><td><span class="short" title="${esc(p.invoice_id)}">${esc(p.invoice_id)}</span></td>
+      <td><span class="short" title="${esc(p.payer)}">${esc(p.payer)}</span></td>
+      <td><span class="short" title="${esc(p.agent)}">${esc(p.agent || "—")}</span></td>
+      <td class="num">${esc(fmt(p.amount))}</td><td class="num">${esc(fmt(p.fee))}</td>
+      <td><span class="short" title="${esc(p.transaction)}">${esc(p.transaction)}</span></td></tr>`).join("") || `<tr><td colspan="7" class="muted">Платежей пока нет</td></tr>`;
+    $("out").hidden = false; $("msg").textContent = "";
+  } catch (err) {
+    $("msg").textContent = "Не получилось загрузить: " + err.message; $("msg").className = "err";
+  }
+}
+$("f").onsubmit = load;
+try { const s = JSON.parse(localStorage.getItem("kaptra-pay")); if (s) { $("addr").value = s.a; $("fac").value = s.f; load(); } } catch {}
+showCode();
+</script>
+</body>
+</html>

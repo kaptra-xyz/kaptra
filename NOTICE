@@ -1,0 +1,6 @@
+Kaptra
+Copyright 2026 The Kaptra Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+It is built on the Cosmos SDK, CometBFT and IBC-Go, which are also licensed
+under the Apache License, Version 2.0.

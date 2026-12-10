@@ -1,0 +1,5 @@
+# Security contact for Kaptra (kaptra.xyz and its subdomains). RFC 9116.
+Contact: mailto:contact@kaptra.xyz
+Expires: 2027-12-09T00:00:00.000Z
+Preferred-Languages: en, es, ru
+Canonical: https://kaptra.xyz/.well-known/security.txt

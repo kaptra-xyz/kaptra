@@ -1,0 +1,221 @@
+<!--meta {
+ "title": "Kaptra (KPTR) — Capped supply. Unlimited agents.",
+ "description": "Kaptra is a Cosmos SDK blockchain for payments by AI agents and for game currencies: agents pay from wallets with spending limits, indie studios issue their own in-game coins and trade them on the Kaptra exchange, and AI agents can issue their own tokens after an automatic review. Licensed validators instead of mining, a hard cap of 1 billion KPTR, 50% of fees burned.",
+ "token_description": "KPTR is the native token of the Kaptra network: fees, validator stake and governance. Hard cap of 1,000,000,000 KPTR, all minted at genesis.",
+ "faq": [
+  ["Can I mine KPTR?", "No. Kaptra has no GPU or ASIC mining. Blocks are signed by licensed validators (proof of stake with an allowlist). Validators and the people who delegate KPTR to them earn rewards from a 500 million KPTR reserve."],
+  ["How do I become a Kaptra validator?", "Run a node on a server with at least 4 CPU cores, 16 GB RAM and NVMe storage, apply for a licence, get your address added to the on-chain allowlist (module x/permissions) by the council or a governance vote, then send a create-validator transaction."],
+  ["How many KPTR will ever exist?", "Exactly 1,000,000,000 KPTR. Every coin was created in the first block, no module can mint more KPTR, and a vote cannot change that. Half of every fee is burned, so supply shrinks over time."],
+  ["Can an indie game studio issue its own currency on Kaptra?", "Yes. A studio creates its game currency with the amount of coins it actually needs, not a fixed billion, and lists it on the Kaptra exchange, where players trade it against KPTR. Creating a token and listing it work on the testnet today; a launchpad sale with a supply chosen by the studio is being built."],
+  ["Why is Kaptra a good fit for AI agents?", "An agent gets its own key with a budget: a daily limit, an allowlist of recipients and a delay for large amounts. The network itself enforces the limits, so a compromised agent cannot spend more than allowed. Settlement is in USDC; fees are paid in KPTR."],
+  ["Can an AI agent create its own token on Kaptra?", "Yes, without a person. The agent applies to Kaptra's automatic review over HTTP (rules and an AI check the name, ticker and description), then issues the token from its own address and pays the network fee: $10 in the token factory (in KPTR, USDC or USDT) or 2 USDC on the launchpad, from its own wallet or its owner's budget. Approved tokens are listed in the catalog at tokens.kaptra.xyz under Made by AI. Works on the testnet; the MCP wallet has the commands kaptra_token_review and kaptra_create_token."],
+  ["When does Kaptra launch?", "An early public testnet has been running since December 2026 and stays open after mainnet as a free sandbox. Mainnet, chain ID kaptra-mainnet-1, is coming soon; the date will be announced at kaptra.xyz/networks/."],
+  ["Does Kaptra work with Keplr and Cosmos?", "Yes. Kaptra is built on Cosmos SDK 0.53 and CometBFT, so Keplr, Leap, CosmJS, IBC and the standard staking, gov, authz and feegrant modules all work."]
+ ]
+} -->
+<header class="band hero" id="top">
+  <div class="wrap">
+    <div class="hero-top">
+      <div>
+        <p class="slogan" data-slogans='["Capped supply. Unlimited agents.", "Money machines can trust."]'><span>Capped supply. Unlimited agents.</span></p>
+        <h1>The payment network for AI&nbsp;agents and&nbsp;games</h1>
+        <p class="lead">Kaptra gives every agent its own wallet with limits set by a human. The agent pays for APIs and data on its own, and the network refuses any payment over budget. Indie game studios issue their own currencies here and trade them on the Kaptra exchange. Agents can even issue their own tokens: they pay the fee, pass an automatic review and appear in the catalog as Made&nbsp;by&nbsp;AI.</p>
+        <div class="ctas">
+          <a class="btn" href="{{href:network}}">Connect to testnet</a>
+          <a class="btn ghost" href="{{href:validators}}">Become a validator</a>
+        </div>
+      </div>
+      <div class="facts" aria-label="Key figures">
+        <div class="fact"><b>1 billion</b><span>KPTR, and never a coin more</span></div>
+        <div class="fact"><b>50%</b><span>of every fee is burned</span></div>
+        <div class="fact"><b>30–50</b><span>licensed validators at launch</span></div>
+        <div class="fact"><b>Soon</b><span>mainnet, <a href="{{href:networks}}">kaptra-mainnet-1</a></span></div>
+      </div>
+    </div>
+    <div class="map" id="map" role="img" aria-label="Route diagram: an AI agent's payment travels along the main line through a smart wallet with a limit, the fee and a licensed validator to the service. Half of the fee branches off and is burned. The reward reserve line and the licence line join at the validator."
+      data-labels='{"agent":["AI agent","signs the payment"],"wallet":["Smart wallet","limit $50 a day"],"fee":["Fee","paid in KPTR"],"validator":["Validator","licensed by the council"],"service":["Service gets paid","in a couple of seconds"],"reserve":["Reward reserve","500M KPTR"],"council":["Council issues licence","or a governance vote"],"burn":["Burned","50% of the fee"]}'></div>
+    <div class="legend">
+      <span><i style="background:var(--route)"></i>Agent payment</span>
+      <span><i style="background:var(--accent)"></i>Fee burn</span>
+      <span><i style="background:var(--green)"></i>Rewards from reserve</span>
+      <span><i style="background:var(--cyan)"></i>Validator licences</span>
+    </div>
+  </div>
+</header>
+
+<section class="band" id="how">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>Four lines that hold the network together</h2>
+      <p class="lead">Every rule is written into the chain's code, not into promises. A green tag means the rule already works in the prototype; a grey tag means it is planned.</p>
+    </div>
+    <div class="lines">
+      <div class="line" style="--c:var(--route)"><span class="dot"></span><div>
+        <h3>Agent wallets with limits <span class="status live">budgets live</span></h3>
+        <p>A human gives the agent a separate key with a budget. The network enforces the limits, so a hijacked agent cannot drain more than it was allowed.</p>
+        <ul><li>daily limit and recipient allowlist</li><li>delay for large amounts, recovery through trusted people</li><li>x402 payments and an MCP wallet for models</li><li>agents issue their own tokens after an automatic review</li></ul>
+      </div></div>
+      <div class="line" style="--c:var(--cyan)"><span class="dot"></span><div>
+        <h3>Licensed validators <span class="status live">live</span></h3>
+        <p>Only vetted operators on the allowlist sign blocks. If a licence is revoked, the validator is switched off in the same block.</p>
+        <ul><li>the list is kept by a council or by governance</li><li>checked on every path: transaction, authz grant, genesis</li><li>5% stake cap per validator <span class="status plan">planned</span></li></ul>
+      </div></div>
+      <div class="line" style="--c:var(--accent)"><span class="dot"></span><div>
+        <h3>A finite supply <span class="status live">live</span></h3>
+        <p>All 1,000,000,000 KPTR were created in the first block. No module can mint new KPTR, and no vote can change that.</p>
+        <ul><li>half of every fee is burned in the next block</li><li>the chain halts rather than continue if supply ever exceeds the cap</li></ul>
+      </div></div>
+      <div class="line" style="--c:var(--green)"><span class="dot"></span><div>
+        <h3>Security for decades ahead <span class="status plan">2027–2028</span></h3>
+        <p>Signatures that survive a quantum computer, and private transfers without a trusted setup.</p>
+        <ul><li>ML-DSA post-quantum signatures (FIPS 204) alongside classic ones</li><li>SLH-DSA for recovery keys</li><li>private transfers with Halo 2 proofs</li></ul>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band token" id="token">
+  <div class="wrap token-grid">
+    <div>
+      <h2>The KPTR token</h2>
+      <p class="lead" style="margin-top:16px">KPTR pays fees, secures validators as stake and carries votes in governance. Agents themselves settle in USDC, which arrives over IBC.</p>
+      <div class="supply" style="margin-top:32px"><b>1,000,000,000</b><span class="soft">KPTR — the hard cap</span></div>
+      <div class="kv">
+        <b>500M</b><span>reward reserve for validators and stakers</span>
+        <b>500M</b><span>ecosystem, team with vesting, investors, public distribution; shares published before genesis</span>
+        <b>1 KPTR</b><span>= 1,000,000 ukptr, the smallest unit</span>
+      </div>
+    </div>
+    <div class="chart">
+      <h3>Rewards fall 20% every two years</h3>
+      <p class="soft">Payouts from the reserve per two-year period, million KPTR. 446M will be paid out over 20 years, 89% of the reserve.</p>
+      <div class="bars" id="bars"></div>
+      <div class="ticks" id="ticks"></div>
+      <p class="note">Rewards can never exceed the reserve: each period pays 80% of the one before, so the total approaches 500M without reaching it.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="validators">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>No mining. A validator licence instead</h2>
+      <p class="lead">Instead of a hardware race, vetted operators sign the blocks. The first 10–20 external validators join in Q2 2027. <a href="{{href:validators}}">Full guide</a></p>
+    </div>
+    <div class="steps">
+      <div class="step"><h3>Node</h3><p>Install kaptrad on a server and sync with the network.</p></div>
+      <div class="step"><h3>Licence</h3><p>The council or a governance vote adds your address to the allowlist.</p></div>
+      <div class="step"><h3>Validator</h3><p>Send create-validator and your node starts signing blocks.</p></div>
+      <div class="step stop"><h3>Revocation</h3><p>Rule-breakers are removed from the list and switched off in the same block.</p></div>
+    </div>
+    <div class="val-foot">
+      <div><h3>Server requirements</h3><ul><li>4 CPU cores, 16 GB RAM, NVMe disk</li><li>a stable connection, running 24/7</li><li>a separate signing key, ideally in an HSM or TMKMS</li></ul></div>
+      <div><h3>What a validator earns</h3><ul><li>rewards from the reserve plus half of all fees</li><li>a seat in a network with a limited number of operators</li><li>a voice in network decisions</li></ul><a class="btn" href="{{href:validators}}" style="margin-top:16px">How to become a validator</a></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="developers" style="padding-top:0">
+  <div class="wrap dev-grid">
+    <div>
+      <h2>For agent developers</h2>
+      <p class="lead" style="margin-top:16px">Kaptra is part of the Cosmos ecosystem: CosmJS, Keplr, Leap and IBC work today.</p>
+      <div class="dev-list">
+        <div><h3>CosmJS and Keplr</h3><span class="status live">live</span><p>Transfers, staking and voting with standard libraries.</p></div>
+        <div><h3>Python and TypeScript SDK</h3><span class="status live">live</span><p>One call to pay, with wallet limits respected: <code>kaptra-pay</code> and <code>kaptra-agent</code> on npm, <code>kaptra-pay</code> on PyPI.</p></div>
+        <div><h3>Agents issue tokens</h3><span class="status live">testnet</span><p>An agent applies to the automatic review over HTTP, pays the fee ($10 in the token factory, 2 USDC on the launchpad) and issues its token with no person involved. Its tokens are listed as Made by AI. <a href="{{s.app_tokens}}/#catalog">Catalog</a> · <a href="/docs/agent-tokens.md">How it works</a></p></div>
+        <div><h3>MCP wallet and x402</h3><span class="status live">testnet</span><p>The model gets a "pay" tool, the service accepts payment over HTTP 402. <a href="{{s.app_pay}}/agent/">Watch an agent pay</a> · <a href="/docs/agents-quickstart.md">Quickstart</a></p></div>
+      </div>
+    </div>
+    <div class="code">
+      <div class="tab"><span>pay.ts · CosmJS</span><button type="button" data-copy="#snippet" data-done="Copied">Copy</button></div>
+<pre id="snippet"><span class="k">import</span> { SigningStargateClient, GasPrice } <span class="k">from</span> <span class="s">"@cosmjs/stargate"</span>;
+<span class="k">import</span> { DirectSecp256k1HdWallet } <span class="k">from</span> <span class="s">"@cosmjs/proto-signing"</span>;
+
+<span class="c">// the agent's own key, with a small balance</span>
+<span class="k">const</span> wallet = <span class="k">await</span> DirectSecp256k1HdWallet.<span class="f">fromMnemonic</span>(AGENT_MNEMONIC, {
+  prefix: <span class="s">"{{s.bech32_prefix}}"</span>,
+});
+<span class="k">const</span> [agent] = <span class="k">await</span> wallet.<span class="f">getAccounts</span>();
+
+<span class="k">const</span> client = <span class="k">await</span> SigningStargateClient.<span class="f">connectWithSigner</span>(
+  <span class="s">"{{s.rpc_url}}"</span>, wallet,
+  { gasPrice: GasPrice.<span class="f">fromString</span>(<span class="s">"{{s.gas_price_low}}{{s.denom}}"</span>) },
+);
+
+<span class="c">// pay 0.25 KPTR for one API request</span>
+<span class="k">const</span> tx = <span class="k">await</span> client.<span class="f">sendTokens</span>(
+  agent.address, SERVICE_ADDRESS,
+  [{ denom: <span class="s">"{{s.denom}}"</span>, amount: <span class="s">"250000"</span> }],
+  <span class="s">"auto"</span>, <span class="s">"invoice 7f3a"</span>,
+);
+console.<span class="f">log</span>(tx.transactionHash);</pre>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="games" style="padding-top:0">
+  <div class="wrap dev-grid">
+    <div>
+      <p class="slogan games-slogan">Limited tokens. Limitless possibilities. Endless play.</p>
+      <h2>For indie game studios</h2>
+      <p class="lead" style="margin-top:16px">Kaptra supports independent game developers. Give your game its own currency and let players trade it on the Kaptra exchange.</p>
+      <div class="dev-list">
+        <div><h3>Your own game currency</h3><span class="status live">testnet</span><p>Create a coin for your game in a few clicks: name, ticker, logo. <a href="{{s.app_tokens}}">Create a token</a></p></div>
+        <div><h3>As many coins as you need</h3><span class="status live">testnet</span><p>You choose the supply yourself, a game does not need a billion coins. Fix it forever or keep a cap.</p></div>
+        <div><h3>Traded on the Kaptra exchange</h3><span class="status live">testnet</span><p>List the currency against KPTR so players can buy and sell it. <a href="{{s.app_trade}}">Open the exchange</a></p></div>
+        <div><h3>Buyers protected from the token admin</h3><span class="status live">testnet</span><p>A token creator can not take the buyers' money. The creator's share (up to 20% of the supply) is held by the chain and paid only when the launchpad curve sells out and the token moves to the exchange. The pool liquidity can never be withdrawn and nobody can mint more.</p></div>
+        <div><h3>Launch with your own supply</h3><span class="status plan">in development</span><p>A launchpad start where the studio picks how many coins go on sale.</p></div>
+      </div>
+      <p class="games-note"><b>18+ only for trading.</b> Players under 18 may not buy or trade game tokens. Studios check their players' age and follow child-protection and consumer laws. <a href="{{href:legal}}#game-developers">Rules for game developers</a></p>
+    </div>
+    <div class="code game-card" aria-label="Example game currency">
+      <div class="tab"><span>Example · game currency</span></div>
+<pre><span class="c">// a studio's coin, set up in the token app</span>
+name      <span class="s">"Pixel Forge Gems"</span>
+ticker    <span class="s">GEMS</span>
+supply    <span class="k">25,000,000</span>   <span class="c">// chosen by the studio</span>
+minting   <span class="k">frozen forever</span>
+market    <span class="s">GEMS / KPTR</span> on the Kaptra exchange</pre>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="roadmap" style="padding-top:0">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>The route to mainnet</h2>
+      <p class="lead">The next station opens only after the previous one passes its readiness check.</p>
+    </div>
+    <div class="road">
+      <div class="stop2 here" style="--c:var(--route)"><time>December 2026</time><h3>Prototype</h3><p>Supply cap, validator allowlist and fee burn run on a local network.</p></div>
+      <div class="stop2" style="--c:var(--route)"><time>Q1 2027</time><h3>Testnet</h3><p>4 validators, explorer, faucet, Keplr and Leap, test USDC.</p></div>
+      <div class="stop2 here" style="--c:var(--route)"><time>December 2026 · mostly live</time><h3>Agent layer</h3><p>Live: SDKs, MCP wallet, x402 with a public facilitator, agent budgets, tokens issued by agents with an automatic review, ML-DSA. Next: wallet recovery and delays for large transfers, first external pilots.</p></div>
+      <div class="stop2" style="--c:var(--route)"><time>Before mainnet</time><h3>Audits</h3><p>Two independent audits, bug bounty, legal opinion.</p></div>
+      <div class="stop2" style="--c:var(--route)"><time>Soon</time><h3>Mainnet</h3><p><a href="{{href:networks}}">kaptra-mainnet-1</a>, 30–50 validators, USDC via Noble, Osmosis, Mintscan.</p></div>
+      <div class="stop2" style="--c:var(--green)"><time>2028</time><h3>Growth</h3><p>zk private transfers, more wallets and exchanges, grants.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="faq" style="padding-top:0">
+  <div class="wrap">
+    <h2 style="margin-bottom:28px">Questions people ask</h2>
+    <div class="faq">
+{{faq}}
+    </div>
+  </div>
+</section>
+
+<section class="band cta">
+  <div class="wrap">
+    <div>
+      <h2>Join the testnet before everyone else</h2>
+      <p>Add Kaptra to Keplr in one click, get test KPTR from the faucet and send your first payment.</p>
+    </div>
+    <div class="ctas">
+      <a class="btn" href="{{href:network}}">Open the network page</a>
+      <a class="btn ghost" href="{{href:validators}}">Become a validator</a>
+    </div>
+  </div>
+</section>

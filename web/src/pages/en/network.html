@@ -1,0 +1,97 @@
+<!--meta {
+ "title": "Kaptra testnet: Keplr, faucet, endpoints",
+ "description": "Add the Kaptra testnet (kaptra-testnet-1) to Keplr or Leap, get free test KPTR from the faucet, and find RPC and REST endpoints, chain ID and gas price.",
+ "crumb": "Testnet",
+ "scripts": ["network.js"]
+} -->
+<script type="application/json" id="chain-info">{{keplr_json}}</script>
+<div id="net-ui" hidden data-faucet="{{s.faucet_api_url}}" data-explorer="{{s.explorer_url}}"
+  data-online="Network is live" data-stale="No new blocks for over a minute" data-offline="The node is not responding right now, try again later" data-ago="last block {s}s ago"
+  data-nokeplr="Keplr not found. Install the extension from keplr.app and reload the page." data-noleap="Leap not found. Install the extension from leapwallet.io and reload the page."
+  data-added="Network added. Your address: {addr}" data-wallet-err="The wallet declined the request:"
+  data-bad-addr="Enter an address that starts with {{s.bech32_prefix}}1" data-sending="Sending…" data-sent="Done, {{s.faucet_amount_kptr}} KPTR sent. Transaction:"
+  data-limit="This address already received tokens. Try again in {h} h." data-failed="The faucet did not respond. Please try later."></div>
+
+<header class="band page-head">
+  <div class="wrap">
+    <p class="crumbs"><a href="{{href:index}}">Kaptra</a> / <a href="{{href:networks}}">Networks</a> / Testnet</p>
+    <h1>Kaptra testnet</h1>
+    <p class="lead">Everything you need to try the network: add it to your wallet, get free test KPTR and find the endpoints for your code. Test tokens are worth nothing, so spend them freely.</p>
+    <div class="netnote"><span class="tagx">Testnet</span><p>You are on the <b>test network</b>: KPTR here are free and have no value. Mainnet (<code>{{s.mainnet_chain_id}}</code>) is coming soon, and this testnet stays open after it launches. <a href="{{href:networks}}">Mainnet and testnet</a></p></div>
+    <div class="stats" aria-live="polite">
+      <div><b><span class="live-dot" id="st-dot"></span><span id="st-height">…</span></b><span id="st-state">Checking the network</span></div>
+      <div><b id="st-vals">…</b><span>active validators</span></div>
+      <div><b id="st-supply">…</b><span>KPTR in circulation, after burns</span></div>
+      <div class="wide"><b>{{s.chain_id}}</b><span>chain ID</span></div>
+    </div>
+  </div>
+</header>
+
+<section class="band">
+  <div class="wrap net-grid">
+    <div class="panel" id="wallet">
+      <h2>Add the network to your wallet</h2>
+      <p>One button adds Kaptra to the Keplr or Leap extension. The wallet asks you to confirm and shows your {{s.bech32_prefix}}1… address.</p>
+      <div class="row">
+        <button class="btn" type="button" data-wallet="keplr">Add to Keplr</button>
+        <button class="btn ghost" type="button" data-wallet="leap">Add to Leap</button>
+      </div>
+      <p class="msg" id="wallet-msg" aria-live="polite"></p>
+      <p class="small">On a phone, open this page in the Keplr or Leap in-app browser.</p>
+    </div>
+    <div class="panel" id="faucet">
+      <h2>Test KPTR faucet</h2>
+      <p>Sends {{s.faucet_amount_kptr}} KPTR to an address once every {{s.faucet_cooldown_hours}} hours. Enough for hundreds of transfers and a trial stake.</p>
+      <form id="faucet-form" novalidate>
+        <div class="field">
+          <label for="faucet-address">Your address</label>
+          <input type="text" id="faucet-address" name="address" placeholder="{{s.bech32_prefix}}1…" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="row"><button class="btn" type="submit">Get {{s.faucet_amount_kptr}} KPTR</button></div>
+        <p class="msg" id="faucet-msg" aria-live="polite"></p>
+      </form>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0" id="explorer">
+  <div class="wrap net-grid">
+    <div class="panel">
+      <h2>Block explorer</h2>
+      <p>Blocks, transactions, accounts, validators, tokens, exchange pools, launchpad and x402 payments in real time, at <a href="{{s.explorer_url}}">block.kaptra.xyz</a>.</p>
+      <div class="row"><a class="btn" href="{{s.explorer_url}}">Open the explorer</a></div>
+    </div>
+    <div class="panel">
+      <h2>Run a validator</h2>
+      <p>There is no mining in Kaptra: blocks are signed by licensed validators. A step-by-step guide from bare server to first signed block.</p>
+      <div class="row"><a class="btn ghost" href="{{href:validators}}">Validator guide</a></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0" id="params">
+  <div class="wrap">
+    <h2 style="margin-bottom:12px">Network parameters</h2>
+    <p class="lead">Click a value to copy it. The same data, machine-readable: <a href="/chain.json">chain.json</a>, <a href="/keplr-chain.json">keplr-chain.json</a>, <a href="/assetlist.json">assetlist.json</a>.</p>
+    <div class="scroll"><table class="kvt">
+      <tbody>
+        <tr><td>Chain ID</td><td>{{s.chain_id}}</td></tr>
+        <tr><td>Address prefix</td><td>{{s.bech32_prefix}}</td></tr>
+        <tr><td>Denom</td><td>{{s.denom}} (1 KPTR = 10^{{s.decimals}} {{s.denom}})</td></tr>
+        <tr><td>Minimum gas price</td><td>{{s.gas_price_low}}{{s.denom}}</td></tr>
+        <tr><td>RPC (CometBFT)</td><td>{{s.rpc_url}}</td></tr>
+        <tr><td>REST (LCD)</td><td>{{s.rest_url}}</td></tr>
+        <tr><td>Genesis</td><td>{{s.genesis_url}}</td></tr>
+        <tr><td>Key type, coin type</td><td>secp256k1, {{s.slip44}}</td></tr>
+        <tr><td>Source code</td><td>{{s.repo}}</td></tr>
+      </tbody>
+    </table></div>
+    <h3 style="margin-top:36px">Point kaptrad at this network</h3>
+    <div class="code" style="margin-top:14px">
+      <div class="tab"><span>bash</span><button type="button" data-copy="#cli" data-done="Copied">Copy</button></div>
+<pre id="cli">kaptrad config set client chain-id {{s.chain_id}}
+kaptrad config set client node {{s.rpc_url}}
+kaptrad query bank balances kptr1…</pre>
+    </div>
+  </div>
+</section>

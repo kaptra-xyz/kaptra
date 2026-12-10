@@ -1,0 +1,85 @@
+<!--meta {
+ "title": "Redes de Kaptra: mainnet (pronto) y testnet",
+ "description": "Kaptra tiene dos redes. La mainnet (kaptra-mainnet-1) llega pronto con KPTR reales. La testnet (kaptra-testnet-1) funciona y es gratis: faucet, exchange, launchpad, explorador, conector de IA y plugins para juegos.",
+ "crumb": "Redes",
+ "faq": [
+  ["¿Ya funciona la mainnet de Kaptra?", "Todavía no. La mainnet llega pronto con el chain ID kaptra-mainnet-1. La fecha se anunciará en esta página. Hasta entonces todo funciona en la testnet, kaptra-testnet-1."],
+  ["¿Se cerrará la testnet cuando llegue la mainnet?", "No. La testnet sigue funcionando después de la mainnet como un espacio gratuito para desarrolladores, estudios de juegos y agentes de IA. Se actualiza por votación en la cadena, sin reinicios, así que su historial se conserva."],
+  ["¿Mis KPTR de prueba se convertirán en KPTR de la mainnet?", "No. Los KPTR de prueba del faucet no tienen valor y no se convertirán en tokens de la mainnet."],
+  ["¿Hay dinero real en la testnet?", "Solo en las pasarelas de stablecoins de buy.kaptra.xyz: los depósitos de USDT (Tron, BNB Chain, Solana) y USDC (Base) son reales y se acreditan 1:1 como KUSDT y KUSDC. Cuando llegue la mainnet, las pasarelas se trasladan allí y en la testnet quedan solo monedas gratis del faucet. Cómo se trasladan los saldos se anunciará con antelación; el retiro a tu propia billetera está en la misma página."]
+ ]
+} -->
+<header class="band page-head">
+  <div class="wrap">
+    <p class="crumbs"><a href="{{href:index}}">Kaptra</a> / Redes</p>
+    <h1>Mainnet y testnet</h1>
+    <p class="lead">Kaptra tiene dos redes. La mainnet, con KPTR reales, llega pronto. La testnet funciona hoy y seguirá abierta después del lanzamiento de la mainnet: un lugar gratuito para construir, probar y jugar.</p>
+  </div>
+</header>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap nets2">
+    <div class="netcard soon" id="mainnet">
+      <h2>Mainnet <span class="tagx">Pronto</span></h2>
+      <p>Chain ID <code>{{s.mainnet_chain_id}}</code>. La fecha de lanzamiento se anunciará aquí.</p>
+      <ul>
+        <li>KPTR reales, con un tope de 1.000.000.000 para siempre.</li>
+        <li>Bloques firmados por validadores con licencia, sin minería.</li>
+        <li>Las mismas aplicaciones: exchange, launchpad, fábrica de tokens, pagos, explorador.</li>
+        <li>Las pasarelas de USDT y USDC se trasladan aquí en el lanzamiento.</li>
+        <li>Sin faucet: las monedas de la mainnet son reales.</li>
+      </ul>
+      <div class="row"><a class="btn ghost" href="{{href:index}}#roadmap">Ver la hoja de ruta</a></div>
+    </div>
+    <div class="netcard live" id="testnet">
+      <h2>Testnet <span class="tagx"><span class="live-dot on" style="margin-right:6px"></span>Activa</span></h2>
+      <p>Chain ID <code>{{s.chain_id}}</code>. Monedas de prueba gratis y sin valor: prueba todo sin riesgo.</p>
+      <ul>
+        <li><a href="{{href:network}}#faucet">Faucet</a>: {{s.faucet_amount_kptr}} KPTR de prueba cada {{s.faucet_cooldown_hours}} horas, y <a href="{{href:network}}#wallet">añade la red a Keplr o Leap</a>.</li>
+        <li><a href="{{s.app_trade}}">Exchange</a> y <a href="{{s.app_dex}}">swap</a>.</li>
+        <li><a href="{{s.app_launchpad}}">Launchpad</a> y <a href="{{s.app_tokens}}">crea tu propio token</a>.</li>
+        <li><a href="{{s.app_explorer}}">Explorador de bloques</a>.</li>
+        <li><a href="{{href:assistant}}">Conector para asistentes de IA</a> y <a href="{{href:agents}}">pagos de agentes (x402, MCP)</a>.</li>
+        <li><a href="{{href:index}}#games">Plugins de moneda de juego</a> para Unity, Godot y la web.</li>
+        <li><a href="{{href:validators}}">Ejecuta un validador</a>.</li>
+      </ul>
+      <div class="row"><a class="btn" href="{{href:network}}">Abrir la testnet</a></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0" id="money">
+  <div class="wrap">
+    <div class="callout">
+      <h2 style="margin:0 0 8px;font-size:22px">Dinero real en la testnet hoy</h2>
+      <p>Los KPTR de prueba son gratis y no valen nada. Las pasarelas de stablecoins de <a href="{{s.app_buy}}">buy.kaptra.xyz</a> son distintas: los USDT (Tron, BNB Chain, Solana) y USDC (Base) que depositas son reales y llegan a la testnet 1:1 como KUSDT y KUSDC. Las pasarelas son experimentales: deposita solo cantidades pequeñas. Cuando llegue la mainnet se trasladan allí y en la testnet quedan solo monedas gratis del faucet. Cómo se trasladan los saldos se anunciará con antelación; el retiro a tu propia billetera está en la misma página.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0" id="compare">
+  <div class="wrap">
+    <h2 style="margin-bottom:12px">Comparación</h2>
+    <p class="lead">Para máquinas: <a href="/networks.json">networks.json</a>, <a href="/chain.json">chain.json</a> (testnet).</p>
+    <div class="scroll"><table>
+      <thead><tr><th></th><th>Mainnet</th><th>Testnet</th></tr></thead>
+      <tbody>
+        <tr><td>Estado</td><td>Pronto</td><td>Activa desde diciembre de 2026</td></tr>
+        <tr><td>Chain ID</td><td>{{s.mainnet_chain_id}}</td><td>{{s.chain_id}}</td></tr>
+        <tr><td>KPTR</td><td>Reales</td><td>De prueba, sin valor</td></tr>
+        <tr><td>Faucet</td><td>No</td><td>Sí, {{s.faucet_amount_kptr}} KPTR / {{s.faucet_cooldown_hours}} h</td></tr>
+        <tr><td>Pasarelas USDT y USDC</td><td>Se trasladan aquí en el lanzamiento</td><td>Stablecoins reales por ahora, cantidades pequeñas</td></tr>
+        <tr><td>RPC</td><td>Se publica en el lanzamiento</td><td>{{s.rpc_url}}</td></tr>
+        <tr><td>REST</td><td>Se publica en el lanzamiento</td><td>{{s.rest_url}}</td></tr>
+        <tr><td>Para qué sirve</td><td>Pagos y trading reales</td><td>Construir, probar, prototipos de juegos y agentes</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0" id="faq">
+  <div class="wrap">
+    <h2 style="margin-bottom:12px">Preguntas</h2>
+    <div class="faq">{{faq}}</div>
+  </div>
+</section>

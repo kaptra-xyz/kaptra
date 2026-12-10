@@ -1,0 +1,73 @@
+syntax = "proto3";
+package kaptra.launchpad.v1;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "google/api/annotations.proto";
+import "kaptra/launchpad/v1/launchpad.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/launchpad/types";
+
+service Query {
+  rpc Params(QueryParamsRequest) returns (QueryParamsResponse) {
+    option (google.api.http).get = "/kaptra/launchpad/v1/params";
+  }
+  rpc Launch(QueryLaunchRequest) returns (QueryLaunchResponse) {
+    option (google.api.http).get = "/kaptra/launchpad/v1/launch";
+  }
+  // Launches lists launches, newest first.
+  rpc Launches(QueryLaunchesRequest) returns (QueryLaunchesResponse) {
+    option (google.api.http).get = "/kaptra/launchpad/v1/launches";
+  }
+  // Stats shows fees, the treasury share and the KPTR bought back and burned.
+  rpc Stats(QueryStatsRequest) returns (QueryStatsResponse) {
+    option (google.api.http).get = "/kaptra/launchpad/v1/stats";
+  }
+}
+
+message QueryParamsRequest {}
+message QueryParamsResponse {
+  Params params = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message LaunchView {
+  Launch launch = 1 [(gogoproto.nullable) = false];
+  string name = 2;
+  string symbol = 3;
+  string description = 4;
+  string uri = 5;
+  // price of one whole token in whole quote units.
+  string price = 6 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // market_cap = price * total supply, in whole quote units.
+  string market_cap = 7 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // progress of the curve, 0..1.
+  string progress = 8 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryLaunchRequest {
+  // denom or symbol.
+  string denom = 1;
+}
+message QueryLaunchResponse {
+  LaunchView launch = 1 [(gogoproto.nullable) = false];
+}
+
+message QueryLaunchesRequest {
+  // status: "", "active" or "graduated".
+  string status = 1;
+  uint64 offset = 2;
+  uint64 limit = 3;
+}
+message QueryLaunchesResponse {
+  repeated LaunchView launches = 1 [(gogoproto.nullable) = false];
+  uint64 total = 2;
+}
+
+message QueryStatsRequest {}
+message QueryStatsResponse {
+  repeated FeeStats fees = 1 [(gogoproto.nullable) = false];
+  string kptr_burned = 2 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  uint64 launches = 3;
+  uint64 graduated = 4;
+}

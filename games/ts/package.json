@@ -1,0 +1,80 @@
+{
+  "name": "kaptra-game",
+  "version": "0.3.0",
+  "description": "Kaptra for games: a game's currency on chain, a wallet for every player with no wallet app, and a teller that moves money between the game and the wallets exactly once",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "kaptra-teller": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc -p tsconfig.test.json && node --test test/*.test.ts",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@cosmjs/crypto": "^0.39.0",
+    "@cosmjs/encoding": "^0.39.0",
+    "@cosmjs/proto-signing": "^0.39.0",
+    "@cosmjs/stargate": "^0.39.0",
+    "@cosmjs/tendermint-rpc": "^0.39.0",
+    "@noble/curves": "^2.0.1",
+    "cosmjs-types": "^0.11.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.2",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  },
+  "files": [
+    "dist",
+    "src",
+    "sql",
+    "examples",
+    "README.md",
+    "README.ru.md"
+  ],
+  "keywords": [
+    "kaptra",
+    "cosmos",
+    "games",
+    "game-currency",
+    "wallet"
+  ],
+  "homepage": "https://kaptra.xyz",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./teller": {
+      "types": "./dist/teller.d.ts",
+      "default": "./dist/teller.js"
+    },
+    "./pg": {
+      "types": "./dist/pg.d.ts",
+      "default": "./dist/pg.js"
+    },
+    "./fake": {
+      "types": "./dist/fake.d.ts",
+      "default": "./dist/fake.js"
+    },
+    "./conformance": {
+      "types": "./dist/conformance.d.ts",
+      "default": "./dist/conformance.js"
+    },
+    "./serve": {
+      "types": "./dist/serve.d.ts",
+      "default": "./dist/serve.js"
+    },
+    "./sqlite": {
+      "types": "./dist/sqlite.d.ts",
+      "default": "./dist/sqlite.js"
+    }
+  }
+}

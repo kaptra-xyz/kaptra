@@ -1,0 +1,90 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0}
+body{font-family:"Inter","Segoe UI",system-ui,sans-serif;background:#101114;color:#eef0f3;overflow:hidden}
+.v{display:none;position:relative;overflow:hidden}
+.logo{display:block}
+.grid{position:absolute;inset:0;background-image:linear-gradient(#1b1d22 1px,transparent 1px),linear-gradient(90deg,#1b1d22 1px,transparent 1px);background-size:48px 48px;opacity:.7}
+.glow{position:absolute;border-radius:50%;filter:blur(80px);background:#f2500f;opacity:.22}
+h1{font-weight:800;letter-spacing:-.02em;line-height:1.02}
+.sub{color:#a9aeb8}
+.coin{border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffd57a,#e0a526 55%,#a8740f);box-shadow:inset 0 -6px 0 rgba(0,0,0,.18),0 10px 30px rgba(0,0,0,.4);display:grid;place-items:center;color:#7a520a;font-weight:900}
+.card{background:#17191e;border:1px solid #2a2d35;border-radius:20px}
+.btn{border-radius:12px;padding:14px 18px;font-weight:600;background:#262a33}
+.btn.g{background:#f2500f;color:#fff}
+.pill{display:inline-block;border:1px solid #3a3e48;border-radius:999px;padding:8px 16px;color:#cfd3da}
+code,pre{font-variant-ligatures:none;font-family:"JetBrains Mono",ui-monospace,Consolas,monospace}
+.k{color:#ff7a45}.s{color:#9fd88b}.c{color:#6c7380}.t{color:#7cc4ff}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><symbol id="L" viewBox="0 0 32 32"><path d="M7 3h11L3 18V7a4 4 0 0 1 4-4z" fill="#f2500f"/><path d="M22 3h3a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-3L22 3z" fill="#eef0f3"/></symbol></svg>
+
+<!-- icon 160 -->
+<div class="v" id="icon" style="width:160px;height:160px;background:#101114;place-items:center">
+  <div class="coin" style="width:120px;height:120px"><svg width="58" height="58"><use href="#L"/></svg></div>
+</div>
+
+<!-- card 420x280 -->
+<div class="v" id="card" style="width:420px;height:280px">
+  <div class="grid"></div><div class="glow" style="width:260px;height:260px;right:-60px;top:-80px"></div>
+  <div style="position:absolute;left:28px;top:30px;display:flex;gap:10px;align-items:center"><svg width="28" height="28"><use href="#L"/></svg><b style="font-size:16px">Kaptra</b></div>
+  <h1 style="position:absolute;left:28px;top:78px;font-size:40px;width:250px">Game<br>Currency</h1>
+  <div class="sub" style="position:absolute;left:28px;bottom:28px;font-size:15px">Rewards · Shop · Balances</div>
+  <div class="coin" style="position:absolute;right:34px;top:88px;width:108px;height:108px;font-size:30px">G</div>
+  <div class="coin" style="position:absolute;right:120px;top:170px;width:56px;height:56px;font-size:18px">G</div>
+</div>
+
+<!-- cover 1950x1300 / social 1200x630 share one layout scaled -->
+<div class="v" id="cover" style="width:1950px;height:1300px">
+  <div class="grid" style="background-size:72px 72px"></div>
+  <div class="glow" style="width:900px;height:900px;right:-200px;top:-250px"></div>
+  <div style="position:absolute;left:130px;top:130px;display:flex;gap:22px;align-items:center"><svg width="64" height="64"><use href="#L"/></svg><b style="font-size:40px">Kaptra</b></div>
+  <h1 style="position:absolute;left:130px;top:270px;font-size:124px;width:1000px">Your game's<br>own currency</h1>
+  <div class="sub" style="position:absolute;left:130px;top:620px;font-size:44px;width:920px;line-height:1.35">Rewards, a shop and player balances that can't be duplicated. Set up in about 10 minutes.</div>
+  <div style="position:absolute;left:130px;bottom:140px;display:flex;gap:18px;font-size:32px"><span class="pill">Unity 2022.3+</span><span class="pill">WebGL · Mobile · Desktop</span><span class="pill">No keys in your build</span></div>
+  <div class="card" style="position:absolute;right:150px;top:300px;width:620px;padding:48px">
+    <div class="sub" style="font-size:30px">Balance</div>
+    <div style="display:flex;align-items:center;gap:24px;margin:16px 0 36px"><div class="coin" style="width:96px;height:96px;font-size:44px">G</div><b style="font-size:96px">1,250</b><span class="sub" style="font-size:40px">GOLD</span></div>
+    <div class="btn g" style="font-size:32px;margin-bottom:18px">Level complete · +10 GOLD</div>
+    <div class="btn" style="font-size:32px;margin-bottom:18px;display:flex;justify-content:space-between"><span>Extra life</span><span class="sub">15</span></div>
+    <div class="btn" style="font-size:32px;display:flex;justify-content:space-between"><span>Golden skin</span><span class="sub">100</span></div>
+  </div>
+</div>
+
+<div class="v" id="social" style="width:1200px;height:630px">
+  <div class="grid"></div><div class="glow" style="width:600px;height:600px;right:-120px;top:-200px"></div>
+  <div style="position:absolute;left:80px;top:70px;display:flex;gap:14px;align-items:center"><svg width="42" height="42"><use href="#L"/></svg><b style="font-size:26px">Kaptra</b></div>
+  <h1 style="position:absolute;left:80px;top:160px;font-size:80px;width:680px">Your game's<br>own currency</h1>
+  <div class="sub" style="position:absolute;left:80px;bottom:80px;font-size:28px">Rewards · Shop · Balances · Unity</div>
+  <div class="coin" style="position:absolute;right:120px;top:170px;width:260px;height:260px;font-size:110px">G</div>
+</div>
+
+<!-- screenshot: code -->
+<div class="v" id="code" style="width:1920px;height:1080px">
+  <div class="grid"></div>
+  <h1 style="position:absolute;left:120px;top:90px;font-size:64px">A few lines of C#</h1>
+  <div class="sub" style="position:absolute;left:120px;top:180px;font-size:30px">Prices and rewards live on your server, so a modified game can't print coins.</div>
+  <pre class="card" style="position:absolute;left:120px;top:280px;width:1680px;padding:48px 56px;font-size:31px;line-height:1.6"><span class="k">using</span> Kaptra;
+
+<span class="k">var</span> kaptra = <span class="t">KaptraClient</span>.Init(<span class="s">"https://your-server.example.com"</span>);
+kaptra.BalanceChanged += b => coins.text = b;          <span class="c">// "1250"</span>
+<span class="k">await</span> kaptra.LoginGuest();                             <span class="c">// no accounts needed</span>
+
+<span class="k">var</span> r = <span class="k">await</span> kaptra.Earn(<span class="s">"level_complete"</span>);           <span class="c">// +10, with limits</span>
+<span class="k">var</span> buy = <span class="k">await</span> kaptra.Buy(<span class="s">"extra_life"</span>);              <span class="c">// price from your server</span>
+<span class="k">if</span> (!buy.Ok) Debug.Log(buy.Message);                   <span class="c">// "not enough GOLD"</span></pre>
+</div>
+
+<!-- screenshot: how it works -->
+<div class="v" id="how" style="width:1920px;height:1080px">
+  <div class="grid"></div>
+  <h1 style="position:absolute;left:120px;top:90px;font-size:64px">How it fits together</h1>
+  <div style="position:absolute;left:120px;top:300px;display:flex;gap:40px;align-items:stretch">
+    <div class="card" style="width:500px;padding:44px"><b style="font-size:40px">Your game</b><div class="sub" style="font-size:28px;line-height:1.5;margin-top:20px">Unity package.<br>Holds only the player's session token.<br>No keys, no secrets in the build.</div></div>
+    <div style="align-self:center;font-size:60px;color:#f2500f">→</div>
+    <div class="card" style="width:500px;padding:44px;border-color:#f2500f"><b style="font-size:40px">Your game server</b><div class="sub" style="font-size:28px;line-height:1.5;margin-top:20px">Free, runs where you choose.<br>Holds the studio key.<br>Rewards, prices, daily limits.</div></div>
+    <div style="align-self:center;font-size:60px;color:#f2500f">→</div>
+    <div class="card" style="width:500px;padding:44px"><b style="font-size:40px">Kaptra network</b><div class="sub" style="font-size:28px;line-height:1.5;margin-top:20px">Player balances.<br>Can't be duplicated.<br>Same on every device.</div></div>
+  </div>
+  <div class="sub" style="position:absolute;left:120px;bottom:110px;font-size:28px">Requires running kaptra-game-server. Creating a currency costs 100 KPTR once; network fees are paid by your studio wallet.</div>
+</div>
+<script>const v=new URLSearchParams(location.search).get('v');const e=document.getElementById(v);e.style.display=v==='icon'?'grid':'block';</script>
+</body></html>

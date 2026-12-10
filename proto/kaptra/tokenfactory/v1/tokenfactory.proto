@@ -1,0 +1,75 @@
+syntax = "proto3";
+package kaptra.tokenfactory.v1;
+
+import "amino/amino.proto";
+import "cosmos/base/v1beta1/coin.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/tokenfactory/types";
+
+// Params defines the parameters of the tokenfactory module.
+message Params {
+  option (amino.name) = "kaptra/x/tokenfactory/Params";
+
+  // denom_creation_fee is charged from the creator of every new token. Since
+  // v9-usd-fee it is the KPTR fallback: it is charged when the creator pays
+  // in KPTR and there is no reliable KPTR market price yet (see usd_fee).
+  repeated cosmos.base.v1beta1.Coin denom_creation_fee = 1 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true,
+    (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins"
+  ];
+  // fee_burn_ratio is the share of the creation fee that is burned. The rest
+  // goes to the fee collector and is paid out to validators and delegators.
+  string fee_burn_ratio = 2 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // reserved_symbols can not be used as a token symbol (case-insensitive),
+  // to make impersonation of well-known assets harder.
+  repeated string reserved_symbols = 3;
+  // usd_fee is the creation fee in US dollars, 6 decimals (10000000 = $10).
+  // Zero keeps the fixed denom_creation_fee only. When set, the creator pays
+  // it in any of usd_denoms (1:1 to the dollar)
+  // or in KPTR at the moving-average market price kept by the launchpad.
+  string usd_fee = 4 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // usd_denoms are dollar stablecoins with 6 decimals (USDC, USDT) that pay
+  // usd_fee 1:1. Their fees go to the launchpad fee pool: treasury share to
+  // the treasury, the rest buys back and burns KPTR.
+  repeated string usd_denoms = 5;
+}
+
+// DenomInfo is the on-chain record of a token created by the factory.
+message DenomInfo {
+  // denom is factory/{creator}/{subdenom}.
+  string denom = 1;
+  string creator = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // admin may mint, change metadata and hand over or renounce the admin role.
+  // An empty admin means the role was renounced forever.
+  string admin = 3;
+  // max_supply is the hard cap of the token. Zero means no cap.
+  string max_supply = 4 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // minting_disabled is set forever once the admin freezes the supply.
+  bool minting_disabled = 5;
+  int64 created_height = 6;
+}
+
+// GenesisState defines the tokenfactory genesis state. Token metadata lives
+// in the bank module genesis.
+message GenesisState {
+  Params params = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  repeated DenomInfo denoms = 2 [(gogoproto.nullable) = false];
+}

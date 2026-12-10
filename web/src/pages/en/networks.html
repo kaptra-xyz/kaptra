@@ -1,0 +1,85 @@
+<!--meta {
+ "title": "Kaptra networks: mainnet (soon) and testnet",
+ "description": "Kaptra runs two networks. Mainnet (kaptra-mainnet-1) is coming soon with real KPTR. The testnet (kaptra-testnet-1) is live and free: faucet, exchange, launchpad, explorer, AI connector and game plugins.",
+ "crumb": "Networks",
+ "faq": [
+  ["Is the Kaptra mainnet live?", "Not yet. Mainnet is coming soon under the chain ID kaptra-mainnet-1. The launch date will be announced on this page. Until then everything runs on the testnet, kaptra-testnet-1."],
+  ["Will the testnet close when mainnet launches?", "No. The testnet keeps running after mainnet as a free sandbox for developers, game studios and AI agents. It is upgraded by on-chain votes, without resets, so its history stays."],
+  ["Will my test KPTR become mainnet KPTR?", "No. Test KPTR from the faucet have no value and will not be converted into mainnet tokens."],
+  ["Is there real money on the testnet?", "Only in the stablecoin gateways at buy.kaptra.xyz: USDT (Tron, BNB Chain, Solana) and USDC (Base) deposits are real and are credited 1:1 as KUSDT and KUSDC. When mainnet launches the gateways move there and the testnet keeps only free faucet coins. How balances move will be announced in advance; withdrawal to your own wallet is on the same page."]
+ ]
+} -->
+<header class="band page-head">
+  <div class="wrap">
+    <p class="crumbs"><a href="{{href:index}}">Kaptra</a> / Networks</p>
+    <h1>Mainnet and testnet</h1>
+    <p class="lead">Kaptra has two networks. Mainnet, with real KPTR, is coming soon. The testnet is live today and stays open after mainnet launches: a free place to build, test and play.</p>
+  </div>
+</header>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap nets2">
+    <div class="netcard soon" id="mainnet">
+      <h2>Mainnet <span class="tagx">Soon</span></h2>
+      <p>Chain ID <code>{{s.mainnet_chain_id}}</code>. The launch date will be announced here.</p>
+      <ul>
+        <li>Real KPTR, capped at 1,000,000,000 forever.</li>
+        <li>Blocks signed by licensed validators, no mining.</li>
+        <li>The same apps: exchange, launchpad, token factory, payments, explorer.</li>
+        <li>The USDT and USDC gateways move here at launch.</li>
+        <li>No faucet: mainnet coins are real.</li>
+      </ul>
+      <div class="row"><a class="btn ghost" href="{{href:index}}#roadmap">See the roadmap</a></div>
+    </div>
+    <div class="netcard live" id="testnet">
+      <h2>Testnet <span class="tagx"><span class="live-dot on" style="margin-right:6px"></span>Live</span></h2>
+      <p>Chain ID <code>{{s.chain_id}}</code>. Free test coins with no value: try everything without risk.</p>
+      <ul>
+        <li><a href="{{href:network}}#faucet">Faucet</a>: {{s.faucet_amount_kptr}} test KPTR every {{s.faucet_cooldown_hours}} hours, and <a href="{{href:network}}#wallet">add the network to Keplr or Leap</a>.</li>
+        <li><a href="{{s.app_trade}}">Exchange</a> and <a href="{{s.app_dex}}">swap</a>.</li>
+        <li><a href="{{s.app_launchpad}}">Launchpad</a> and <a href="{{s.app_tokens}}">create your own token</a>.</li>
+        <li><a href="{{s.app_explorer}}">Block explorer</a>.</li>
+        <li><a href="{{href:assistant}}">Connector for AI assistants</a> and <a href="{{href:agents}}">agent payments (x402, MCP)</a>.</li>
+        <li><a href="{{href:index}}#games">Game currency plugins</a> for Unity, Godot and the web.</li>
+        <li><a href="{{href:validators}}">Run a validator</a>.</li>
+      </ul>
+      <div class="row"><a class="btn" href="{{href:network}}">Open the testnet</a></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0" id="money">
+  <div class="wrap">
+    <div class="callout">
+      <h2 style="margin:0 0 8px;font-size:22px">Real money on the testnet today</h2>
+      <p>Test KPTR are free and worth nothing. The stablecoin gateways at <a href="{{s.app_buy}}">buy.kaptra.xyz</a> are different: USDT (Tron, BNB Chain, Solana) and USDC (Base) that you deposit are real, and arrive on the testnet 1:1 as KUSDT and KUSDC. The gateways are experimental: deposit only small amounts. When mainnet launches they move there and the testnet keeps only free faucet coins. How balances move will be announced in advance; withdrawal to your own wallet is on the same page.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0" id="compare">
+  <div class="wrap">
+    <h2 style="margin-bottom:12px">Side by side</h2>
+    <p class="lead">Machine-readable: <a href="/networks.json">networks.json</a>, <a href="/chain.json">chain.json</a> (testnet).</p>
+    <div class="scroll"><table>
+      <thead><tr><th></th><th>Mainnet</th><th>Testnet</th></tr></thead>
+      <tbody>
+        <tr><td>Status</td><td>Soon</td><td>Live since December 2026</td></tr>
+        <tr><td>Chain ID</td><td>{{s.mainnet_chain_id}}</td><td>{{s.chain_id}}</td></tr>
+        <tr><td>KPTR</td><td>Real</td><td>Test, no value</td></tr>
+        <tr><td>Faucet</td><td>No</td><td>Yes, {{s.faucet_amount_kptr}} KPTR / {{s.faucet_cooldown_hours}} h</td></tr>
+        <tr><td>USDT and USDC gateways</td><td>Move here at launch</td><td>Real stablecoins for now, small amounts</td></tr>
+        <tr><td>RPC</td><td>Published at launch</td><td>{{s.rpc_url}}</td></tr>
+        <tr><td>REST</td><td>Published at launch</td><td>{{s.rest_url}}</td></tr>
+        <tr><td>Good for</td><td>Real payments and trading</td><td>Building, testing, game and agent prototypes</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0" id="faq">
+  <div class="wrap">
+    <h2 style="margin-bottom:12px">Questions</h2>
+    <div class="faq">{{faq}}</div>
+  </div>
+</section>

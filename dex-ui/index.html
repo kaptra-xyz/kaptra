@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ru" data-app="dex" class="kx-wait">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaptra Exchange</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="https://kaptra.xyz/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&display=swap">
+<link rel="stylesheet" href="kaptra-theme.css">
+<script src="kaptra-i18n.js" defer></script>
+<script src="kaptra-ui.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">K</span> Kaptra <span class="muted">Обмен</span></div>
+  <div class="right">
+    <span id="net" class="net">подключение…</span>
+    <button id="settings" class="icon" title="Настройки">⚙</button>
+    <button id="connect">Подключить Keplr</button>
+  </div>
+</header>
+
+<nav>
+  <button class="tab" data-tab="swap">Обмен</button>
+  <button class="tab" data-tab="pools">Пулы</button>
+  <button class="tab" data-tab="positions">Моя ликвидность</button>
+  <button class="tab" data-tab="list">Разместить токен</button>
+</nav>
+
+<main>
+  <section id="tab-swap" class="panel">
+    <div class="card narrow">
+      <h2>Обмен</h2>
+      <p id="swap-empty" class="muted" hidden>Пулов пока нет, обменивать нечего. Разместите первый токен.</p>
+      <form id="swap-form" onsubmit="return false">
+        <div class="field">
+          <div class="label"><span>Отдаёте</span><span id="swap-bal-from" class="muted"></span></div>
+          <div class="input-row">
+            <input id="swap-in" inputmode="decimal" placeholder="0" autocomplete="off">
+            <button type="button" id="swap-max" class="small ghost">Макс</button>
+            <select id="swap-from"></select>
+          </div>
+        </div>
+        <button type="button" id="swap-flip" class="flip" title="Поменять местами">⇅</button>
+        <div class="field">
+          <div class="label"><span>Получаете <span id="swap-badge-to"></span></span><span id="swap-bal-to" class="muted"></span></div>
+          <div class="input-row">
+            <input id="swap-out" placeholder="0" readonly>
+            <select id="swap-to"></select>
+          </div>
+        </div>
+        <div id="swap-info" class="info"></div>
+        <button id="swap-btn" class="primary wide" disabled>Обменять</button>
+      </form>
+    </div>
+  </section>
+
+  <section id="tab-pools" class="panel" hidden>
+    <div class="card">
+      <h2>Пулы ликвидности</h2>
+      <p class="muted">Каждый пул хранит два токена, цена задаётся их соотношением (формула x·y = k). Комиссия с обменов остаётся в пуле и делится между поставщиками ликвидности.</p>
+      <div id="pools-list"></div>
+    </div>
+  </section>
+
+  <section id="tab-positions" class="panel" hidden>
+    <h2>Моя ликвидность</h2>
+    <div id="pos-list" class="grid"></div>
+  </section>
+
+  <section id="tab-list" class="panel" hidden>
+    <div class="card narrow">
+      <h2>Разместить токен</h2>
+      <p class="muted">Создайте пул вашего токена в паре с KPTR и внесите стартовую ликвидность. Соотношение сумм задаёт стартовую цену. Плата за размещение <b id="list-fee"></b> сжигается. Вы получаете <b id="list-fee2"></b> с каждого обмена пропорционально своей доле.</p>
+      <form id="list-form">
+        <div class="field">
+          <div class="label"><span>Токен</span><span id="list-bal-token" class="muted"></span></div>
+          <select id="list-token" class="full"></select>
+          <input id="list-custom" placeholder="factory/kptr1…/mytoken" hidden>
+          <input id="list-amt" inputmode="decimal" placeholder="Сколько токенов внести">
+        </div>
+        <div class="field">
+          <div class="label"><span>В паре с</span><span id="list-bal-quote" class="muted"></span></div>
+          <select id="list-quote" class="full"></select>
+          <input id="list-qamt" inputmode="decimal" placeholder="Сколько KPTR внести">
+        </div>
+        <p id="list-price" class="hint"></p>
+        <button id="list-btn" class="primary wide">Разместить</button>
+      </form>
+    </div>
+  </section>
+</main>
+
+<dialog id="add-dlg">
+  <form method="dialog" class="card">
+    <h3 id="add-title"></h3>
+    <div class="field">
+      <div class="label"><span id="add-sym-a"></span><span id="add-bal-a" class="muted"></span></div>
+      <input id="add-a" inputmode="decimal" placeholder="0">
+    </div>
+    <div class="field">
+      <div class="label"><span id="add-sym-b"></span><span id="add-bal-b" class="muted"></span></div>
+      <input id="add-b" inputmode="decimal" placeholder="0">
+    </div>
+    <p class="hint">Вторая сумма считается по текущей цене пула.</p>
+    <div class="buttons"><button type="button" id="add-cancel" class="ghost">Отмена</button><button id="add-btn" class="primary">Добавить</button></div>
+  </form>
+</dialog>
+
+<dialog id="cfg-dlg">
+  <form id="cfg-form" class="card">
+    <h3>Настройки</h3>
+    <label>RPC ноды<input id="cfg-rpc"></label>
+    <label>REST ноды<input id="cfg-rest"></label>
+    <label>ID сети<input id="cfg-chainId"></label>
+    <label>Допустимое проскальзывание, %<input id="cfg-slippage" inputmode="decimal"></label>
+    <div class="buttons"><button type="button" id="cfg-cancel" class="ghost">Отмена</button><button class="primary">Сохранить</button></div>
+  </form>
+</dialog>
+
+<div id="toasts"></div>
+<footer class="muted">Децентрализованная биржа: средства хранятся в вашем кошельке и в пулах сети Kaptra, у сайта нет доступа к ним.</footer>
+<script type="module" src="dist/app.js"></script>
+</body>
+</html>

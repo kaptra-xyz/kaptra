@@ -1,0 +1,108 @@
+syntax = "proto3";
+package kaptra.dex.v1;
+
+import "amino/amino.proto";
+import "cosmos/msg/v1/msg.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "kaptra/dex/v1/dex.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/dex/types";
+
+// Msg defines the dex Msg service.
+service Msg {
+  option (cosmos.msg.v1.service) = true;
+
+  // CreatePool lists a token: creates a pool and deposits the first liquidity.
+  rpc CreatePool(MsgCreatePool) returns (MsgCreatePoolResponse);
+  // AddLiquidity deposits both tokens at the current pool price.
+  rpc AddLiquidity(MsgAddLiquidity) returns (MsgAddLiquidityResponse);
+  // RemoveLiquidity burns shares and returns both tokens.
+  rpc RemoveLiquidity(MsgRemoveLiquidity) returns (MsgRemoveLiquidityResponse);
+  // SwapExactIn sells an exact amount along a route of pools.
+  rpc SwapExactIn(MsgSwapExactIn) returns (MsgSwapExactInResponse);
+  // UpdateParams updates the module parameters. Only governance may call it.
+  rpc UpdateParams(MsgUpdateParams) returns (MsgUpdateParamsResponse);
+}
+
+message MsgCreatePool {
+  option (cosmos.msg.v1.signer) = "creator";
+  option (amino.name) = "kaptra/dex/MsgCreatePool";
+
+  string creator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string denom_a = 2;
+  string amount_a = 3 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string denom_b = 4;
+  string amount_b = 5 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message MsgCreatePoolResponse {
+  uint64 pool_id = 1;
+  string shares = 2 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message MsgAddLiquidity {
+  option (cosmos.msg.v1.signer) = "sender";
+  option (amino.name) = "kaptra/dex/MsgAddLiquidity";
+
+  string sender = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  uint64 pool_id = 2;
+  // max_amount_a and max_amount_b are the most the sender is ready to deposit.
+  // Only the amounts matching the pool price are taken.
+  string max_amount_a = 3 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string max_amount_b = 4 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // min_shares protects against the price moving before inclusion.
+  string min_shares = 5 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message MsgAddLiquidityResponse {
+  string shares = 1 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string amount_a = 2 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string amount_b = 3 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message MsgRemoveLiquidity {
+  option (cosmos.msg.v1.signer) = "sender";
+  option (amino.name) = "kaptra/dex/MsgRemoveLiquidity";
+
+  string sender = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  uint64 pool_id = 2;
+  string shares = 3 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string min_amount_a = 4 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string min_amount_b = 5 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message MsgRemoveLiquidityResponse {
+  string amount_a = 1 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string amount_b = 2 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message MsgSwapExactIn {
+  option (cosmos.msg.v1.signer) = "sender";
+  option (amino.name) = "kaptra/dex/MsgSwapExactIn";
+
+  string sender = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string denom_in = 2;
+  string amount_in = 3 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // routes are pool ids, at most 4. Each hop sells the output of the previous
+  // one, so token X -> KPTR -> token Y is [pool_X, pool_Y].
+  repeated uint64 routes = 4;
+  // denom_out is the expected final denom.
+  string denom_out = 5;
+  // min_amount_out protects against slippage.
+  string min_amount_out = 6 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message MsgSwapExactInResponse {
+  string amount_out = 1 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message MsgUpdateParams {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "kaptra/dex/MsgUpdateParams";
+
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  Params params = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message MsgUpdateParamsResponse {}

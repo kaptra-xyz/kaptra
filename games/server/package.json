@@ -1,0 +1,46 @@
+{
+  "name": "kaptra-game-server",
+  "version": "0.1.0",
+  "description": "In-game currency for indie games on Kaptra: a small server that holds the studio key, pays rewards, sells items and keeps players' balances",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "kaptra-game-server": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "mkdir -p public && cp ../web/kaptra-game.js public/ && tsc",
+    "test": "tsc && node --test dist/*.test.js"
+  },
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@cosmjs/crypto": "^0.39.0",
+    "@cosmjs/encoding": "^0.39.0",
+    "@cosmjs/proto-signing": "^0.39.0",
+    "@cosmjs/stargate": "^0.39.0",
+    "@cosmjs/tendermint-rpc": "^0.39.0",
+    "cosmjs-types": "^0.11.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "dist",
+    "public",
+    "README.md"
+  ],
+  "keywords": [
+    "kaptra",
+    "game",
+    "currency",
+    "economy",
+    "godot",
+    "unity",
+    "indie",
+    "gamedev"
+  ]
+}

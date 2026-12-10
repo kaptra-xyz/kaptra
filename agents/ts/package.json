@@ -1,0 +1,50 @@
+{
+  "name": "kaptra-agent",
+  "version": "0.2.0",
+  "description": "Kaptra client for AI agents: pay within an owner's spending grant, pay x402 paywalls, an MCP wallet server, and a keyless MCP helper for chat assistants",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "kaptra-mcp": "dist/mcp.js",
+    "kaptra-assistant-mcp": "dist/assistant.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test dist/*.test.js",
+    "wallet": "tsc && esbuild dist/wallet-core.js --bundle --format=iife --global-name=KaptraWalletCore --platform=browser --target=es2020 --minify --legal-comments=eof --outfile=../../apps/wallet/wallet-core.js",
+    "assistant": "node dist/assistant.js"
+  },
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@cosmjs/proto-signing": "^0.39.0",
+    "@cosmjs/stargate": "^0.39.0",
+    "@cosmjs/tendermint-rpc": "^0.39.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "cosmjs-types": "^0.11.0",
+    "zod": "^4.6.7",
+    "kaptra-pay": "file:../../payments/ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "esbuild": "0.28.2"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "keywords": [
+    "kaptra",
+    "cosmos",
+    "ai-agents",
+    "mcp",
+    "payments",
+    "x402"
+  ],
+  "homepage": "https://kaptra.xyz",
+  "engines": {
+    "node": ">=20"
+  },
+  "mcpName": "xyz.kaptra/wallet-local"
+}

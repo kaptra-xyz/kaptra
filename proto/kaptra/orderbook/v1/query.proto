@@ -1,0 +1,92 @@
+syntax = "proto3";
+package kaptra.orderbook.v1;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "google/api/annotations.proto";
+import "kaptra/orderbook/v1/orderbook.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/orderbook/types";
+
+service Query {
+  rpc Params(QueryParamsRequest) returns (QueryParamsResponse) {
+    option (google.api.http).get = "/kaptra/orderbook/v1/params";
+  }
+  rpc Order(QueryOrderRequest) returns (QueryOrderResponse) {
+    option (google.api.http).get = "/kaptra/orderbook/v1/order/{id}";
+  }
+  // Orders lists the open orders of an owner, optionally in one market.
+  rpc Orders(QueryOrdersRequest) returns (QueryOrdersResponse) {
+    option (google.api.http).get = "/kaptra/orderbook/v1/orders";
+  }
+  // Book returns price levels: asks from the lowest price, bids from the highest.
+  rpc Book(QueryBookRequest) returns (QueryBookResponse) {
+    option (google.api.http).get = "/kaptra/orderbook/v1/book";
+  }
+  // StopOrders lists the waiting stop orders of an owner, optionally in one market.
+  rpc StopOrders(QueryStopOrdersRequest) returns (QueryStopOrdersResponse) {
+    option (google.api.http).get = "/kaptra/orderbook/v1/stop_orders";
+  }
+  rpc Markets(QueryMarketsRequest) returns (QueryMarketsResponse) {
+    option (google.api.http).get = "/kaptra/orderbook/v1/markets";
+  }
+}
+
+message QueryParamsRequest {}
+message QueryParamsResponse {
+  Params params = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryOrderRequest { uint64 id = 1; }
+message QueryOrderResponse {
+  Order order = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryOrdersRequest {
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string base_denom = 2;
+  string quote_denom = 3;
+}
+message QueryOrdersResponse {
+  repeated Order orders = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message Level {
+  string price = 1 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string quantity = 2 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  uint32 orders = 3;
+}
+
+message QueryBookRequest {
+  string base_denom = 1;
+  string quote_denom = 2;
+  // depth is the number of price levels per side, at most 200; 0 means 50.
+  uint32 depth = 3;
+}
+message QueryBookResponse {
+  repeated Level bids = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  repeated Level asks = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  Market market = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  int64 height = 4;
+}
+
+message QueryMarketsRequest {}
+message MarketView {
+  Market market = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // best_bid and best_ask are empty when that side of the book is empty.
+  string best_bid = 2;
+  string best_ask = 3;
+}
+message QueryMarketsResponse {
+  repeated MarketView markets = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryStopOrdersRequest {
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string base_denom = 2;
+  string quote_denom = 3;
+}
+message QueryStopOrdersResponse {
+  repeated StopOrder stop_orders = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}

@@ -1,0 +1,65 @@
+syntax = "proto3";
+package kaptra.payments.v1;
+
+import "amino/amino.proto";
+import "cosmos/base/v1beta1/coin.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/payments/types";
+
+// Params of the payments module.
+message Params {
+  // fee_bps is the protocol fee in basis points (100 = 1%). It is taken from
+  // every invoice payment and sent to the community pool (the treasury).
+  uint32 fee_bps = 1;
+}
+
+// Payment is the on-chain receipt of a paid invoice. (merchant, invoice_id)
+// is unique, so an invoice can never be paid twice.
+message Payment {
+  string merchant = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string invoice_id = 2;
+  // payer is the account the money came from (the owner for agent payments).
+  string payer = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // agent is set when an agent key paid from its owner's budget.
+  string agent = 4 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // amount is the full price the payer paid.
+  repeated cosmos.base.v1beta1.Coin amount = 5 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true,
+    (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins"
+  ];
+  // fee is the part of amount that went to the treasury.
+  repeated cosmos.base.v1beta1.Coin fee = 6 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true,
+    (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins"
+  ];
+  int64 height = 7;
+  // time is the block time, unix seconds.
+  int64 time = 8;
+}
+
+// MerchantStats are running totals for one merchant.
+message MerchantStats {
+  string merchant = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  uint64 payments = 2;
+  // received is what reached the merchant (after the fee).
+  repeated cosmos.base.v1beta1.Coin received = 3 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true,
+    (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins"
+  ];
+  repeated cosmos.base.v1beta1.Coin fees = 4 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true,
+    (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins"
+  ];
+}
+
+message GenesisState {
+  Params params = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  repeated Payment payments = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  repeated MerchantStats stats = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}

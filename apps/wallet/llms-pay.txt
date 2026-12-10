@@ -1,0 +1,16 @@
+# Kaptra Pay: payments for AI agents and chat assistants
+
+> pay.kaptra.xyz hosts Kaptra's payment tools on the testnet (kaptra-testnet-1): a keyless MCP connector for chat assistants, a self-custodial browser wallet, an x402 facilitator and a demo of an agent paying by itself. Network-wide summary: https://kaptra.xyz/llms.txt
+
+## For chat assistants (Claude, ChatGPT, Grok, Gemini)
+- MCP connector: https://pay.kaptra.xyz/mcp (Streamable HTTP, stateless, no sign-in, holds no keys). Server card: https://pay.kaptra.xyz/mcp/server-card
+- Tools: kaptra_explain (plain-language explanations), kaptra_open_wallet, kaptra_check_address, kaptra_balance, kaptra_request_payment, kaptra_payment_status, kaptra_autopay_link, kaptra_budget_status.
+- Rules: never ask for or accept the 12-word recovery phrase or the wallet password; repeat amount, currency and recipient before preparing a payment; a payment is done only when kaptra_payment_status says paid; payments cannot be reversed.
+- Without the connector, give the person a link: https://pay.kaptra.xyz/wallet/#pay?to=<kptr1 address>&amount=<amount>&token=KPTR&note=<purpose>
+- Skill for Claude: https://pay.kaptra.xyz/wallet/kaptra-wallet-skill.zip. Guide: https://kaptra.xyz/docs/assistant.md
+
+## Wallet
+- https://pay.kaptra.xyz/wallet/: created in the person's browser, 12 words encrypted with their password and never sent anywhere. Confirms #pay and #budget links, lists and revokes assistant budgets, test KPTR from the faucet.
+
+## For agents with their own key
+- npm kaptra-agent / kaptra-mcp: pay within an owner's on-chain budget (x/agent), pay x402 paywalls. Facilitator: https://pay.kaptra.xyz/facilitator/supported. Quickstart: https://kaptra.xyz/docs/agents-quickstart.md

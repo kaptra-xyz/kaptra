@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="ru" data-app="buy" class="kx-wait">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaptra · Пополнить и вывести USDT и USDC</title>
+<meta name="description" content="Buy USDC with a card and receive it on Kaptra. Every dollar is backed 1:1 by USDC in a public reserve on Base.">
+<style>
+  :root { --bg: #0d1117; --panel: #161b22; --line: #2a313c; --text: #e6edf3; --muted: #8b949e; --accent: #4f8cff; --ok: #2ea043; --warn: #d29922; --bad: #f85149; --radius: 12px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  header h1 span { color: var(--muted); font-weight: 400; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 24px 64px; }
+  .cols { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; align-items: start; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; margin-bottom: 16px; }
+  .panel h2 { font-size: 17px; margin: 0 0 4px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  input { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
+  .amounts { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .amounts button { padding: 6px 12px; }
+  button { padding: 10px 16px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font: inherit; cursor: pointer; }
+  button.secondary { background: none; color: var(--text); border-color: var(--line); }
+  button:disabled { opacity: .5; cursor: default; }
+  .actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .muted { color: var(--muted); }
+  .msg { padding: 12px; border-radius: 8px; margin-top: 12px; font-size: 14px; }
+  .msg.error { background: #f8514922; color: #ffa198; }
+  .msg.success { background: #2ea04322; color: #7ee787; }
+  .msg.info { background: #4f8cff22; color: #a5c4ff; }
+  .msg.warn { background: #f2b84b1f; color: #f5cf86; border: 1px solid #f2b84b55; }
+  .msg.warn a { color: inherit; }
+  .big { font: 700 30px/1.1 Sora, Inter, sans-serif; margin: 6px 0 2px; }
+  dl { display: grid; grid-template-columns: 150px 1fr; gap: 6px 12px; margin: 10px 0 0; font-size: 14px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  [hidden] { display: none !important; }
+  .track { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
+  .track li { display: flex; gap: 10px; align-items: center; color: var(--muted); }
+  .track li b { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); display: grid; place-items: center; font-size: 12px; flex: none; }
+  .track li.on { color: var(--text); } .track li.on b { border-color: var(--accent); }
+  .track li.done { color: var(--ok); } .track li.done b { border-color: var(--ok); background: #2ea04333; }
+  #onramp { margin-top: 16px; min-height: 0; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; border: 1px solid; }
+  .badge.ok { color: var(--ok); border-color: var(--ok); } .badge.warn { color: var(--warn); border-color: var(--warn); } .badge.bad { color: var(--bad); border-color: var(--bad); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+  td, th { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; }
+  code { font-size: 12px; }
+  .nets { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .nets button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .depo { margin-top: 14px; padding: 14px; border: 1px dashed var(--line); border-radius: 10px; }
+  .depo code { font-size: 15px; overflow-wrap: anywhere; }
+  select { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
+  @media (max-width: 800px) { .cols { grid-template-columns: 1fr; } dl { grid-template-columns: 1fr; } }
+</style>
+<link rel="icon" href="https://kaptra.xyz/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&display=swap">
+<link rel="stylesheet" href="kaptra-theme.css">
+<script src="kaptra-i18n.js" defer></script>
+<script src="kaptra-ui.js" defer></script>
+<script src="kaptra-address.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>Kaptra <span>· доллары на Kaptra</span></h1>
+  <button id="connect">Подключить Keplr</button>
+</header>
+<main>
+  <div id="realMoney" class="msg warn"><b>Настоящие деньги.</b> USDT и USDC, которые вы вносите здесь, настоящие. Пока основная сеть не запущена, они приходят в тестовую сеть Kaptra как KUSDT и KUSDC (1 к 1). Шлюзы экспериментальные: вносите только небольшие суммы. При запуске основной сети шлюзы переедут туда, как перенести балансы, объявим заранее. <a data-kx-site="/networks/#money" href="https://kaptra.xyz/networks/#money">Mainnet и Testnet</a></div>
+  <div id="testnet" class="msg info" hidden>Это тестовая сеть. Настоящие деньги здесь не списываются: оплатите тестовой картой 4242 4242 4242 4242, любой срок в будущем и любой CVC.</div>
+  <div class="cols">
+    <div>
+      <section class="panel">
+        <label for="address" style="margin-top:0">Ваш адрес в Kaptra</label>
+        <input id="address" placeholder="kptr1…" autocomplete="off" spellcheck="false">
+        <div class="hint">Подставится сам, если подключить Keplr.</div>
+        <div id="addrErr"></div>
+      </section>
+
+      <section class="panel" id="usdcIn" hidden>
+        <h2>Пополнить USDC (сеть Base)</h2>
+        <div class="muted">Отправьте настоящие USDC в сети Base на ваш личный адрес пополнения: с биржи (Coinbase, Binance и др.) или из любого кошелька. На ваш кошелёк Kaptra придут KUSDC, 1 KUSDC = 1 USDC.</div>
+        <div class="hint" id="cFee"></div>
+        <div class="actions"><button id="getUsdc">Показать адрес пополнения USDC</button></div>
+        <div id="cDepo"></div>
+        <div id="cMsg"></div>
+      </section>
+      <section class="panel" id="usdcOut" hidden>
+        <h2>Вывести USDC (сеть Base)</h2>
+        <div class="muted">KUSDC уходят из вашего кошелька, а шлюз отправляет USDC на ваш адрес в сети Base.</div>
+        <label for="cAddress">Адрес получателя в сети Base</label>
+        <input id="cAddress" placeholder="0x…" autocomplete="off" spellcheck="false">
+        <label for="cAmount">Сумма, KUSDC</label>
+        <input id="cAmount" inputmode="decimal" placeholder="50">
+        <div class="hint" id="cOutFee"></div>
+        <div class="actions"><button id="cSend">Вывести</button></div>
+        <div id="cOutMsg"></div>
+      </section>
+      <section class="panel" id="usdtIn">
+        <h2>Пополнить USDT</h2>
+        <div class="muted">Отправьте USDT на ваш личный адрес пополнения. На ваш кошелёк Kaptra придут KUSDT, 1 KUSDT = 1 USDT.</div>
+        <label>Сеть, из которой отправляете</label>
+        <div class="nets" id="nets"><button class="secondary on" data-n="trc20">Tron (TRC20)</button><button class="secondary" data-n="bep20">BNB Chain (BEP20)</button><button class="secondary" data-n="sol">Solana</button></div>
+        <div class="hint" id="dFee"></div>
+        <div class="actions"><button id="getDepo">Показать адрес пополнения</button></div>
+        <div id="depo"></div>
+        <div id="dMsg"></div>
+      </section>
+
+      <section class="panel" id="usdtOut">
+        <h2>Вывести USDT</h2>
+        <div class="muted">KUSDT уходят из вашего кошелька, а шлюз отправляет USDT на ваш адрес в выбранной сети.</div>
+        <label for="oNet">Сеть получателя</label>
+        <select id="oNet"><option value="trc20">Tron (TRC20)</option><option value="bep20">BNB Chain (BEP20)</option><option value="sol">Solana</option></select>
+        <label for="oAddress">Адрес получателя</label>
+        <input id="oAddress" placeholder="T…" autocomplete="off" spellcheck="false">
+        <label for="oAmount">Сумма, KUSDT</label>
+        <input id="oAmount" inputmode="decimal" placeholder="50">
+        <div class="hint" id="oFee"></div>
+        <div class="actions"><button id="oSend">Вывести</button></div>
+        <div id="oMsg"></div>
+      </section>
+
+      <section class="panel" id="cardPanel">
+        <h2>Купить USDC картой</h2>
+        <div class="muted">Оплата картой через Stripe. Доллары приходят на ваш адрес в сети Kaptra.</div>
+        <label for="amount">Сумма, USD</label>
+        <input id="amount" inputmode="decimal" value="25">
+        <div class="amounts"><button class="secondary" data-a="10">$10</button><button class="secondary" data-a="25">$25</button><button class="secondary" data-a="100">$100</button><button class="secondary" data-a="500">$500</button></div>
+        <div class="actions">
+          <button id="buy">Оплатить картой</button>
+          <button id="buyTest" class="secondary" hidden>Тестовая карта</button>
+        </div>
+        <div id="buyMsg"></div>
+        <div id="onramp"></div>
+        <ol class="track" id="track" hidden>
+          <li id="t1"><b>1</b>Оплата картой</li>
+          <li id="t2"><b>2</b>USDC доставлен в резерв на Base</li>
+          <li id="t3"><b>3</b>Зачислено на ваш адрес в Kaptra</li>
+        </ol>
+      </section>
+
+      <section class="panel">
+        <h2>Вывести USDC</h2>
+        <div class="muted">Доллары сжигаются в Kaptra, а шлюз отправляет столько же USDC на ваш адрес в сети Base.</div>
+        <label for="wAmount">Сумма, USDC</label>
+        <input id="wAmount" inputmode="decimal" placeholder="10">
+        <label for="wAddress">Адрес в сети Base</label>
+        <input id="wAddress" placeholder="0x…" autocomplete="off" spellcheck="false">
+        <div class="actions"><button id="withdraw" class="secondary">Вывести</button></div>
+        <div id="wMsg"></div>
+        <div id="myW"></div>
+      </section>
+    </div>
+
+    <div>
+      <section class="panel">
+        <h2>Ваш баланс</h2>
+        <div class="big" id="kbal">—</div>
+        <div class="muted small">KUSDT (USDT через шлюз Kaptra)</div>
+        <div id="cbalBox" hidden><div class="big" id="cbal" style="font-size:24px;margin-top:12px">—</div>
+        <div class="muted small">KUSDC (USDC из сети Base через шлюз Kaptra)</div></div>
+        <div class="big" id="bal" style="font-size:20px;margin-top:12px">—</div>
+        <div class="muted small">USDC в сети Kaptra</div>
+      </section>
+      <section class="panel">
+        <h2>Резерв шлюза</h2>
+        <div class="muted">Каждый доллар в Kaptra обеспечен USDC 1:1. Резерв лежит на публичном адресе в сети Base, его видно всем.</div>
+        <div id="reserveBadge" style="margin-top:10px"></div>
+        <dl id="reserve"><dt>Загрузка…</dt><dd></dd></dl>
+      </section>
+      <section class="panel" id="howCard">
+        <h2>Как это работает</h2>
+        <ol class="muted" style="padding-left:18px;margin:8px 0 0">
+          <li>Stripe продаёт вам USDC в сети Base и сам проверяет карту и личность.</li>
+          <li>USDC приходит в резерв шлюза, шлюз проверяет перевод в блокчейне Base.</li>
+          <li>Модуль шлюза в Kaptra выпускает столько же долларов на ваш адрес. Один перевод нельзя зачислить дважды: это проверяет сам блокчейн.</li>
+          <li>Вывод работает в обратную сторону: доллары сжигаются, USDC уходит на ваш адрес в Base.</li>
+        </ol>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script type="module">
+import { fStr, fBytes, Client, sendTx, toBase, fromBase, fromB64, cleanError } from './kaptra-tx.js';
+
+const DEFAULTS = { chainId: 'kaptra-local-1', chainName: 'Kaptra Local', rest: 'http://localhost:1317', rpc: 'http://localhost:26657' };
+const cfg = { ...DEFAULTS, api: '/api/gateway' };
+const client = new Client(cfg.rest);
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const say = (box, kind, html) => { $(box).innerHTML = html ? `<div class="msg ${kind}">${html}</div>` : ''; };
+let info = null, wallet = null, node = null, usdc = null, net = 'trc20';
+
+// ------------------------------------------------------------ gateway info
+async function api(path, body) {
+  const r = await fetch(cfg.api + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+const scan = () => info?.network === 'base' ? 'https://basescan.org' : 'https://sepolia.basescan.org';
+
+async function loadInfo() {
+  try {
+    info = await api('/info');
+  } catch (e) {
+    $('reserve').innerHTML = `<dt>Шлюз недоступен</dt><dd>${esc(e.message)}</dd>`;
+    $('buy').disabled = true;
+    return;
+  }
+  $('testnet').hidden = info.network === 'base';
+  $('buyTest').hidden = !info.test_card;
+  $('buy').disabled = !info.onramp || info.paused;
+  const outstanding = Number(info.outstanding || 0), reserve = info.reserve_usdc === null ? null : Number(info.reserve_usdc);
+  const covered = reserve !== null && reserve >= outstanding;
+  $('reserveBadge').innerHTML = info.paused ? '<span class="badge warn">Шлюз на паузе</span>'
+    : reserve === null ? '<span class="badge warn">Резерв не виден</span>'
+    : covered ? '<span class="badge ok">Резерв покрывает все доллары</span>' : '<span class="badge bad">Резерв меньше выпуска</span>';
+  const addr = info.deposit_address;
+  $('reserve').innerHTML = `
+    <dt>В резерве на Base</dt><dd>${esc(info.reserve_usdc ?? '—')} USDC</dd>
+    <dt>Выпущено в Kaptra</dt><dd>${esc(info.outstanding ?? '—')} USDC</dd>
+    <dt>Ждут вывода</dt><dd>${esc(info.pending ?? '—')} USDC</dd>
+    <dt>Всего пришло</dt><dd>${esc(info.deposited ?? '—')} USDC</dd>
+    <dt>Всего выведено</dt><dd>${esc(info.withdrawn ?? '—')} USDC</dd>
+    <dt>Адрес резерва</dt><dd>${addr ? `<a href="${scan()}/address/${esc(addr)}" target="_blank" rel="noopener"><code>${esc(addr)}</code></a>` : '—'}</dd>
+    <dt>Операторы</dt><dd>${info.operators.map((o) => `<code>${esc(o)}</code>`).join('<br>') || '—'}</dd>`;
+  if (info.network !== 'base') $('reserve').insertAdjacentHTML('beforeend', '<dt></dt><dd class="muted">В тестовой сети часть долларов выпущена по тестовым оплатам Stripe и не обеспечена.</dd>');
+}
+
+// ------------------------------------------------------------ keplr
+function chainInfo() {
+  const kptr = { coinDenom: 'KPTR', coinMinimalDenom: 'ukptr', coinDecimals: 6 };
+  const usdc = { coinDenom: 'USDC', coinMinimalDenom: info?.denom || 'uusdc', coinDecimals: 6 };
+  return {
+    chainId: cfg.chainId, chainName: cfg.chainName, rpc: cfg.rpc, rest: cfg.rest, bip44: { coinType: 118 },
+    bech32Config: { bech32PrefixAccAddr: 'kptr', bech32PrefixAccPub: 'kptrpub', bech32PrefixValAddr: 'kptrvaloper', bech32PrefixValPub: 'kptrvaloperpub', bech32PrefixConsAddr: 'kptrvalcons', bech32PrefixConsPub: 'kptrvalconspub' },
+    currencies: [kptr, usdc, ...(node?.denom ? [{ coinDenom: 'KUSDT', coinMinimalDenom: node.denom, coinDecimals: 6 }] : []), ...(window.__usdc?.denom ? [{ coinDenom: 'KUSDC', coinMinimalDenom: window.__usdc.denom, coinDecimals: 6 }] : [])], feeCurrencies: [{ ...kptr, gasPriceStep: { low: 0.0025, average: 0.005, high: 0.01 } }], stakeCurrency: kptr,
+  };
+}
+async function connect() {
+  if (!window.keplr) { say('buyMsg', 'error', 'Keplr не найден. Установите расширение Keplr (keplr.app) или вставьте адрес вручную.'); return; }
+  try {
+    await window.keplr.experimentalSuggestChain(chainInfo());
+    await window.keplr.enable(cfg.chainId);
+    const key = await window.keplr.getKey(cfg.chainId);
+    wallet = {
+      address: key.bech32Address, pubKey: key.pubKey,
+      async signDirect(doc) {
+        const r = await window.keplr.signDirect(cfg.chainId, key.bech32Address, { bodyBytes: doc.bodyBytes, authInfoBytes: doc.authInfoBytes, chainId: doc.chainId, accountNumber: BigInt(doc.accountNumber) });
+        return { bodyBytes: r.signed.bodyBytes, authInfoBytes: r.signed.authInfoBytes, signature: fromB64(r.signature.signature) };
+      },
+    };
+    $('address').value = key.bech32Address;
+    localStorage.setItem('kaptra-buy-address', key.bech32Address);
+    $('connect').classList.add('secondary');
+    showAddress(key.bech32Address);
+    refreshMine();
+  } catch (e) {
+    say('buyMsg', 'error', 'Не удалось подключить Keplr: ' + esc(e.message));
+  }
+}
+// connected: the button shows the short address and copies the full one (apps/shared/kaptra-ui.js)
+function showAddress(a) {
+  if (window.KaptraUI) return window.KaptraUI.wallet($('connect'), a);
+  $('connect').textContent = a.slice(0, 10) + '…' + a.slice(-6);
+}
+$('connect').onclick = connect;
+window.addEventListener('keplr_keystorechange', () => wallet && connect());
+
+// ------------------------------------------------------------ balance and my withdrawals
+const addr = () => $('address').value.trim();
+async function refreshMine() {
+  const a = addr();
+  if (!/^kptr1[02-9ac-hj-np-z]{38,}$/.test(a)) { $('bal').textContent = '—'; $('kbal').textContent = '—'; return; }
+  if (usdc?.enabled) { try { $('cbal').textContent = fromBase(await client.balance(a, usdc.denom), 6) + ' KUSDC'; } catch { $('cbal').textContent = '—'; } }
+  if (node?.denom) { try { $('kbal').textContent = fromBase(await client.balance(a, node.denom), 6) + ' KUSDT'; } catch { $('kbal').textContent = '—'; } }
+  try { $('bal').textContent = fromBase(await client.balance(a, info?.denom || 'uusdc'), 6) + ' USDC'; } catch { $('bal').textContent = '—'; }
+  try {
+    const j = await client.get('/kaptra/gateway/v1/withdrawals?sender=' + a + '&limit=200');
+    const list = (j.withdrawals || []).slice(-10).reverse();
+    if (window.KaptraAddress) KaptraAddress.seed(a, 'base', (j.withdrawals || []).filter((w) => w.chain === 'base').map((w) => w.address));
+    const st = { WITHDRAWAL_STATUS_PENDING: '<span class="badge warn">в очереди</span>', WITHDRAWAL_STATUS_COMPLETED: '<span class="badge ok">отправлено</span>', WITHDRAWAL_STATUS_REFUNDED: '<span class="badge bad">возвращено</span>' };
+    $('myW').innerHTML = list.length ? `<table><tr><th>№</th><th>Сумма</th><th>Куда</th><th>Статус</th></tr>${list.map((w) => `<tr><td>${w.id}</td><td>${fromBase(w.amount, 6)}</td><td><code>${esc(w.address.slice(0, 8))}…${esc(w.address.slice(-4))}</code></td><td>${st[w.status] || esc(w.status)}${w.dest_tx ? ` <a href="${scan()}/tx/${esc(w.dest_tx)}" target="_blank" rel="noopener">tx</a>` : ''}${w.note ? `<div class="muted">${esc(w.note)}</div>` : ''}</td></tr>`).join('')}</table>` : '';
+  } catch { /* gateway module not on this chain yet */ }
+}
+// a typo in the address is caught by its checksum before anything is ordered or signed
+const KA = () => window.KaptraAddress;
+async function ownAddressOk(box) {
+  const err = await KA().check('kaptra', addr());
+  say(box, err ? 'error' : '', err ? esc(err) : '');
+  return !err;
+}
+$('address').onchange = async () => {
+  $('address').value = addr().toLowerCase();
+  localStorage.setItem('kaptra-buy-address', addr());
+  if (addr()) await ownAddressOk('addrErr'); else say('addrErr', '', '');
+  refreshMine();
+};
+
+// ------------------------------------------------------------ buy
+document.querySelectorAll('.amounts button').forEach((b) => (b.onclick = () => { $('amount').value = b.dataset.a; }));
+
+function track(status) {
+  $('track').hidden = false;
+  const stage = { created: 0, paying: 1, paid: 2, crediting: 2, credited: 3, failed: -1 }[status] ?? 0;
+  ['t1', 't2', 't3'].forEach((id, i) => { $(id).className = i < stage ? 'done' : i === stage ? 'on' : ''; });
+}
+async function follow(id) {
+  localStorage.setItem('kaptra-buy-order', id);
+  for (let i = 0; i < 600; i++) {
+    let o;
+    try { o = await api('/order/' + encodeURIComponent(id)); } catch (e) { say('buyMsg', 'error', esc(e.message)); return; }
+    track(o.status);
+    if (o.status === 'credited') {
+      say('buyMsg', 'success', `Готово: ${esc(o.credited)} USDC зачислено на <code>${esc(o.address)}</code>.`);
+      localStorage.removeItem('kaptra-buy-order'); refreshMine(); loadInfo(); return;
+    }
+    if (o.status === 'failed') { say('buyMsg', 'error', 'Покупка не прошла: ' + esc(o.error)); localStorage.removeItem('kaptra-buy-order'); return; }
+    if (o.status !== 'created') say('buyMsg', 'info', 'Оплата получена, ждём зачисления…');
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+}
+function loadScript(src) {
+  return new Promise((ok, fail) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => fail(new Error('не загрузился ' + src)); document.head.append(s); });
+}
+async function startBuy(method) {
+  say('buyMsg', '', '');
+  const a = addr();
+  if (!/^kptr1/.test(a)) { say('buyMsg', 'error', 'Укажите адрес kptr1… или подключите Keplr.'); return; }
+  if (!(await ownAddressOk('buyMsg'))) return;
+  $('buy').disabled = $('buyTest').disabled = true;
+  try {
+    const r = await api('/order', { address: a, amount: $('amount').value.trim(), method });
+    if (r.url) { localStorage.setItem('kaptra-buy-order', r.id); location.href = r.url; return; }
+    if (!window.StripeOnramp) {
+      await loadScript('https://js.stripe.com/endive/stripe.js');
+      await loadScript('https://crypto-js.stripe.com/crypto-onramp-outer.js');
+    }
+    const onramp = window.StripeOnramp(info.publishable_key);
+    $('onramp').innerHTML = '';
+    onramp.createSession({ clientSecret: r.client_secret, appearance: { theme: 'dark' } })
+      .addEventListener('onramp_session_updated', (e) => { const s = e.payload.session.status; if (s === 'fulfillment_processing' || s === 'fulfillment_complete') track('paid'); })
+      .mount('#onramp');
+    track('created');
+    follow(r.id);
+  } catch (e) {
+    say('buyMsg', 'error', esc(e.message));
+  } finally {
+    $('buy').disabled = !info?.onramp; $('buyTest').disabled = false;
+  }
+}
+$('buy').onclick = () => startBuy('onramp');
+$('buyTest').onclick = () => startBuy('test-card');
+
+// ------------------------------------------------------------ withdraw
+function msgRequestWithdrawal(m) {
+  const value = new Uint8Array([...fStr(1, m.sender), ...fStr(2, m.amount), ...fStr(3, m.chain), ...fStr(4, m.address)]);
+  const typeUrl = fStr(1, '/kaptra.gateway.v1.MsgRequestWithdrawal');
+  const v = [0x12, ...varint(value.length), ...value];
+  return new Uint8Array([...typeUrl, ...v]);
+}
+function varint(n) { const out = []; while (n > 127) { out.push((n & 127) | 128); n >>>= 7; } out.push(n); return out; }
+
+$('withdraw').onclick = async () => {
+  say('wMsg', '', '');
+  if (!wallet) { await connect(); if (!wallet) return; }
+  const to = $('wAddress').value.trim();
+  const bad = await KA().check('base', to);
+  if (bad) { say('wMsg', 'error', esc(bad)); return; }
+  let amount;
+  try { amount = toBase($('wAmount').value, 6); } catch (e) { say('wMsg', 'error', esc(e.message)); return; }
+  const L = KA().t;
+  if (!(await KA().confirm({ title: L.withdrawTitle, network: 'base', from: wallet.address, address: to, rows: [[L.amount, fromBase(amount, 6) + ' USDC']] }))) return;
+  $('withdraw').disabled = true;
+  say('wMsg', 'info', 'Подтвердите транзакцию в Keplr…');
+  try {
+    const res = await sendTx(client, { chainId: cfg.chainId, feeDenom: 'ukptr', gasPrice: 0.0025 }, wallet,
+      [msgRequestWithdrawal({ sender: wallet.address, amount, chain: 'base', address: to })]);
+    KA().remember(wallet.address, 'base', to);
+    say('wMsg', 'success', `Заявка принята (транзакция <code>${esc(res.txhash.slice(0, 12))}…</code>). USDC придёт на Base в течение нескольких минут.`);
+    refreshMine(); loadInfo();
+  } catch (e) {
+    say('wMsg', 'error', esc(cleanError(e.message)));
+  } finally {
+    $('withdraw').disabled = false;
+  }
+};
+
+// ------------------------------------------------------------ USDT through our payment node
+const NETS = { trc20: 'Tron (TRC20)', bep20: 'BNB Chain (BEP20)', sol: 'Solana', polygon: 'Polygon', erc20: 'Ethereum (ERC20)' };
+const EVM = /^0x[0-9a-fA-F]{40}$/;
+const ADDR_RE = { trc20: /^T[1-9A-HJ-NP-Za-km-z]{33}$/, bep20: EVM, sol: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/, polygon: EVM, erc20: EVM };
+const PH = { trc20: 'T…', bep20: '0x…', sol: 'адрес Solana', polygon: '0x…', erc20: '0x…' };
+
+async function loadNode() {
+  try { node = await api('/node/info'); } catch { node = null; }
+  const on = !!node?.enabled;
+  $('usdtIn').hidden = $('usdtOut').hidden = !on;
+  if (!on) return;
+  // only the networks the gateway runs with a tariff
+  const list = (node.networks || ['trc20', 'bep20', 'sol']).filter((n) => NETS[n]);
+  if (!list.includes(net)) net = list[0];
+  $('nets').innerHTML = list.map((n) => `<button class="secondary${n === net ? ' on' : ''}" data-n="${n}">${esc(NETS[n])}</button>`).join('');
+  const sel = $('oNet').value;
+  $('oNet').innerHTML = list.map((n) => `<option value="${n}">${esc(NETS[n])}</option>`).join('');
+  if (list.includes(sel)) $('oNet').value = sel;
+  $('nets').querySelectorAll('button').forEach((b) => (b.onclick = () => pickNet(b)));
+  showFee(); showDepoFee();
+}
+function pickNet(b) {
+  net = b.dataset.n;
+  $('nets').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+  $('depo').innerHTML = '';
+  showDepoFee();
+}
+function showDepoFee() {
+  const fee = Number(node?.deposit_fees?.[net] ?? 0);
+  $('dFee').textContent = fee ? `Комиссия за пополнение ${fee} USDT удерживается из суммы: отправите 100 USDT, получите ${+(100 - fee).toFixed(6)} KUSDT. Сумма меньше ${fee} USDT не зачисляется.` : 'Комиссия шлюза за пополнение удерживается из суммы.';
+  const af = Number(node?.address_fees?.[net] ?? 0);
+  if (af) $('dFee').textContent += ` Выдача нового адреса в этой сети стоит ${af} USDT: эта сумма один раз удерживается с первого пополнения.`;
+}
+function showFee() {
+  const n = $('oNet').value, fee = Number(node?.fees?.[n] ?? 0), amt = Number($('oAmount').value || 0);
+  const get = amt > fee ? +(amt - fee).toFixed(6) : 0;
+  $('oFee').textContent = `Комиссия за вывод ${fee} USDT удерживается из суммы. Получите: ${get} USDT. Выплата больше ${node?.max_withdraw ?? 500} USDT за раз проходит после ручной проверки.`;
+  $('oAddress').placeholder = PH[n];
+}
+$('oNet').onchange = showFee;
+$('oAmount').oninput = showFee;
+document.querySelectorAll('#nets button').forEach((b) => (b.onclick = () => pickNet(b)));
+
+$('getDepo').onclick = async () => {
+  say('dMsg', '', '');
+  if (!wallet && !/^kptr1/.test(addr())) { await connect(); }
+  const a = addr();
+  if (!/^kptr1/.test(a)) { say('dMsg', 'error', 'Укажите адрес kptr1… или подключите Keplr.'); return; }
+  if (!(await ownAddressOk('dMsg'))) return;
+  $('getDepo').disabled = true;
+  try {
+    const r = await api('/node/address', { address: a, network: net });
+    $('depo').innerHTML = `<div class="depo">
+      <div class="muted">Ваш адрес пополнения, ${esc(NETS[net])}:</div>
+      <div style="margin:6px 0"><code id="depoAddr">${esc(r.address)}</code></div>
+      <button class="secondary" id="copyDepo">Скопировать</button>
+      <div class="hint">Отправляйте только <b>USDT</b> и только в сети <b>${esc(NETS[net])}</b>. Другие монеты и сети не зачисляются. Адрес постоянный: его можно использовать снова. Зачисление занимает несколько минут после подтверждений в сети.</div>
+      <div class="hint">KUSDT придут на <code>${esc(a)}</code>.</div></div>`;
+    $('copyDepo').onclick = () => navigator.clipboard.writeText(r.address).then(() => ($('copyDepo').textContent = 'Скопировано'));
+  } catch (e) {
+    say('dMsg', 'error', esc(e.message));
+  } finally { $('getDepo').disabled = false; }
+};
+
+// cosmos.bank.v1beta1.MsgSend of KUSDT to the gateway; the memo says where to pay
+function msgSend(from, to, denom, amount) {
+  const coin = new Uint8Array([...fStr(1, denom), ...fStr(2, amount)]);
+  const value = new Uint8Array([...fStr(1, from), ...fStr(2, to), ...fBytes(3, coin)]);
+  return new Uint8Array([...fStr(1, '/cosmos.bank.v1beta1.MsgSend'), ...fBytes(2, value)]);
+}
+const W_ST = { new: 'принята', approved: 'одобрена', paying: 'отправляем на шлюз', sent: 'шлюз выплачивает', burn: 'выплачено', done: 'выплачено',
+  held: 'ждёт ручной проверки (крупная сумма)', refund: 'возвращаем KUSDT', refunded: 'KUSDT возвращены', stuck: 'нужна помощь поддержки' };
+async function followW(hash) {
+  for (let i = 0; i < 400; i++) {
+    await new Promise((r) => setTimeout(r, i ? 6000 : 4000));
+    let w;
+    try { w = await api('/node/withdrawal/' + hash); } catch { continue; }
+    const st = W_ST[w.status] || w.status;
+    if (w.status === 'done' || w.status === 'burn') {
+      say('oMsg', 'success', `Выплачено: ${esc(w.payout)} USDT на <code>${esc(w.address)}</code>${w.payout_tx ? `. Транзакция: <code>${esc(w.payout_tx)}</code>` : ''}.`);
+      refreshMine(); return;
+    }
+    if (w.status === 'refunded') { say('oMsg', 'error', `Вывод не прошёл, KUSDT вернулись на кошелёк. Причина: ${esc(w.reason || '—')}`); refreshMine(); return; }
+    say('oMsg', 'info', `Заявка <code>${esc(hash.slice(0, 12))}…</code>: ${esc(st)}${w.payout ? `, к выплате ${esc(w.payout)} USDT` : ''}.`);
+    if (w.status === 'held') return;
+  }
+}
+$('oSend').onclick = async () => {
+  say('oMsg', '', '');
+  if (!node?.enabled) return;
+  if (!wallet) { await connect(); if (!wallet) return; }
+  const n = $('oNet').value, to = $('oAddress').value.trim();
+  if (!ADDR_RE[n].test(to)) { say('oMsg', 'error', `Это не адрес в сети ${esc(NETS[n])}.`); return; }
+  const bad = await KA().check(n, to);
+  if (bad) { say('oMsg', 'error', esc(bad)); return; }
+  let amount;
+  try { amount = toBase($('oAmount').value, 6); } catch (e) { say('oMsg', 'error', esc(e.message)); return; }
+  const fee = Number(node.fees?.[n] ?? 0), min = Number(node.min_withdraw ?? 1);
+  if (Number($('oAmount').value) - fee < min) { say('oMsg', 'error', `Сумма должна покрывать комиссию ${fee} USDT и ещё хотя бы ${min} USDT.`); return; }
+  const L = KA().t, sum = Number($('oAmount').value);
+  if (!(await KA().confirm({ title: L.withdrawTitle, network: n, from: wallet.address, address: to,
+    rows: [[L.amount, fromBase(amount, 6) + ' KUSDT'], [L.fee, fee + ' USDT'], [L.receive, +(sum - fee).toFixed(6) + ' USDT']] }))) return;
+  $('oSend').disabled = true;
+  say('oMsg', 'info', 'Подтвердите транзакцию в Keplr…');
+  try {
+    const res = await sendTx(client, { chainId: cfg.chainId, feeDenom: 'ukptr', gasPrice: 0.0025 }, wallet,
+      [msgSend(wallet.address, node.gateway_address, node.denom, amount)], `withdraw ${n} ${to}`);
+    KA().remember(wallet.address, n, to);
+    say('oMsg', 'info', `Заявка отправлена (транзакция <code>${esc(res.txhash.slice(0, 12))}…</code>). Ждём шлюз…`);
+    refreshMine();
+    followW(res.txhash);
+  } catch (e) {
+    say('oMsg', 'error', esc(cleanError(e.message)));
+  } finally { $('oSend').disabled = false; }
+};
+
+
+// ------------------------------------------------------------ real USDC on Base (deposit addresses, no card)
+const usdcScan = () => usdc?.network === 'base-sepolia' ? 'https://sepolia.basescan.org' : 'https://basescan.org';
+async function loadUsdc() {
+  try { usdc = await api('/usdc/info'); } catch { usdc = null; }
+  window.__usdc = usdc;
+  const on = !!usdc?.enabled;
+  $('usdcIn').hidden = $('usdcOut').hidden = $('cbalBox').hidden = !on;
+  if (!on) return;
+  $('cFee').textContent = `Пополнение без комиссии шлюза, минимум ${usdc.min_deposit} USDC (меньшие суммы не зачисляются). Зачисление после ${usdc.confirmations} подтверждений сети Base, обычно меньше минуты.`
+    + (usdc.reserve_usdc !== null ? ` Резерв шлюза на Base: ${usdc.reserve_usdc} USDC, выпущено ${usdc.issued} KUSDC${usdc.reserve_ok === false ? ' (резерв проверяется, зачисления и выводы на паузе)' : ''}.` : '');
+  if (usdc.paused) $('cFee').textContent += ' Шлюз USDC сейчас на паузе: переводы записываются и будут зачислены после снятия паузы.';
+  showUsdcFee();
+}
+function showUsdcFee() {
+  const fee = Number(usdc?.withdraw_fee ?? 0), amt = Number($('cAmount').value || 0);
+  const get = amt > fee ? +(amt - fee).toFixed(6) : 0;
+  $('cOutFee').textContent = `Комиссия за вывод ${fee} USDC удерживается из суммы. Получите: ${get} USDC. Выплата больше ${usdc?.max_withdraw ?? 200} USDC за раз проходит после ручной проверки.`;
+}
+$('cAmount').oninput = showUsdcFee;
+$('getUsdc').onclick = async () => {
+  say('cMsg', '', '');
+  if (!wallet && !/^kptr1/.test(addr())) { await connect(); }
+  const a = addr();
+  if (!/^kptr1/.test(a)) { say('cMsg', 'error', 'Укажите адрес kptr1… или подключите Keplr.'); return; }
+  if (!(await ownAddressOk('cMsg'))) return;
+  $('getUsdc').disabled = true;
+  try {
+    const r = await api('/usdc/address', { address: a });
+    $('cDepo').innerHTML = `<div class="depo">
+      <div class="muted">Ваш адрес пополнения USDC, сеть Base:</div>
+      <div style="margin:6px 0"><code>${esc(r.address)}</code></div>
+      <button class="secondary" id="copyUsdc">Скопировать</button>
+      <div class="hint">Отправляйте только <b>USDC</b> и только в сети <b>Base</b> (контракт <code>${esc(r.usdc_contract)}</code>). USDC в других сетях и другие монеты не зачисляются. Адрес постоянный.</div>
+      <div class="hint">KUSDC придут на <code>${esc(a)}</code>.</div><div id="cMine"></div></div>`;
+    $('copyUsdc').onclick = () => navigator.clipboard.writeText(r.address).then(() => ($('copyUsdc').textContent = 'Скопировано'));
+    myUsdcDeposits(a);
+  } catch (e) {
+    say('cMsg', 'error', esc(e.message));
+  } finally { $('getUsdc').disabled = false; }
+};
+const D_ST = { pending: 'получено, зачисляем', credited: 'зачислено', ignored: 'не зачислено' };
+async function myUsdcDeposits(a) {
+  try {
+    const { deposits } = await api('/usdc/deposits/' + a);
+    if (!$('cMine') || !deposits.length) return;
+    $('cMine').innerHTML = '<table><tr><th>Перевод</th><th>Сумма</th><th>Статус</th></tr>' + deposits.map((d) =>
+      `<tr><td><a href="${usdcScan()}/tx/${esc(d.base_tx)}" target="_blank" rel="noopener"><code>${esc(d.base_tx.slice(0, 10))}…</code></a></td><td>${esc(d.amount)} USDC</td><td>${esc(D_ST[d.status] || d.status)}${d.note ? ': ' + esc(d.note) : ''}</td></tr>`).join('') + '</table>';
+  } catch { /* table is optional */ }
+}
+setInterval(() => { if (!document.hidden && $('cMine')) myUsdcDeposits(addr()); }, 15000);
+async function followUsdcW(hash) {
+  for (let i = 0; i < 400; i++) {
+    await new Promise((r) => setTimeout(r, i ? 6000 : 4000));
+    let w;
+    try { w = await api('/usdc/withdrawal/' + hash); } catch { continue; }
+    if (w.status === 'done' || w.status === 'burn') {
+      say('cOutMsg', 'success', `Выплачено: ${esc(w.payout)} USDC на <code>${esc(w.address)}</code>${w.payout_tx ? `. Транзакция: <a href="${usdcScan()}/tx/${esc(w.payout_tx)}" target="_blank" rel="noopener"><code>${esc(w.payout_tx.slice(0, 14))}…</code></a>` : ''}.`);
+      refreshMine(); return;
+    }
+    if (w.status === 'refunded') { say('cOutMsg', 'error', `Вывод не прошёл, KUSDC вернулись на кошелёк. Причина: ${esc(w.reason || '—')}`); refreshMine(); return; }
+    say('cOutMsg', 'info', `Заявка <code>${esc(hash.slice(0, 12))}…</code>: ${esc(W_ST[w.status] || w.status)}${w.payout ? `, к выплате ${esc(w.payout)} USDC` : ''}.`);
+    if (w.status === 'held') return;
+  }
+}
+$('cSend').onclick = async () => {
+  say('cOutMsg', '', '');
+  if (!usdc?.enabled) return;
+  if (!wallet) { await connect(); if (!wallet) return; }
+  const to = $('cAddress').value.trim();
+  if (!EVM.test(to)) { say('cOutMsg', 'error', 'Это не адрес в сети Base (0x и 40 знаков).'); return; }
+  const bad = await KA().check('base', to);
+  if (bad) { say('cOutMsg', 'error', esc(bad)); return; }
+  let amount;
+  try { amount = toBase($('cAmount').value, 6); } catch (e) { say('cOutMsg', 'error', esc(e.message)); return; }
+  const fee = Number(usdc.withdraw_fee ?? 0), min = Number(usdc.min_withdraw ?? 1), sum = Number($('cAmount').value);
+  if (sum - fee < min) { say('cOutMsg', 'error', `Сумма должна покрывать комиссию ${fee} USDC и ещё хотя бы ${min} USDC.`); return; }
+  const L = KA().t;
+  if (!(await KA().confirm({ title: L.withdrawTitle, network: 'base', from: wallet.address, address: to,
+    rows: [[L.amount, fromBase(amount, 6) + ' KUSDC'], [L.fee, fee + ' USDC'], [L.receive, +(sum - fee).toFixed(6) + ' USDC']] }))) return;
+  $('cSend').disabled = true;
+  say('cOutMsg', 'info', 'Подтвердите транзакцию в Keplr…');
+  try {
+    const res = await sendTx(client, { chainId: cfg.chainId, feeDenom: 'ukptr', gasPrice: 0.0025 }, wallet,
+      [msgSend(wallet.address, usdc.gateway_address, usdc.denom, amount)], `withdraw base ${to}`);
+    KA().remember(wallet.address, 'base', to);
+    say('cOutMsg', 'info', `Заявка отправлена (транзакция <code>${esc(res.txhash.slice(0, 12))}…</code>). Ждём шлюз…`);
+    refreshMine();
+    followUsdcW(res.txhash);
+  } catch (e) {
+    say('cOutMsg', 'error', esc(cleanError(e.message)));
+  } finally { $('cSend').disabled = false; }
+};
+
+// ------------------------------------------------------------ start
+$('address').value = localStorage.getItem('kaptra-buy-address') || '';
+await Promise.all([loadInfo(), loadNode(), loadUsdc()]);
+const cardOn = !!(info?.onramp || info?.test_card);
+$('cardPanel').hidden = $('howCard').hidden = !cardOn;
+if (!cardOn) $('testnet').hidden = true;
+refreshMine();
+const back = new URLSearchParams(location.search);
+const pending = back.get('order') || localStorage.getItem('kaptra-buy-order');
+if (back.get('cancelled')) { say('buyMsg', 'info', 'Оплата отменена.'); localStorage.removeItem('kaptra-buy-order'); }
+else if (pending) { say('buyMsg', 'info', 'Проверяем покупку…'); follow(pending); }
+setInterval(() => { if (!document.hidden) refreshMine(); }, 20000);
+</script>
+</body>
+</html>

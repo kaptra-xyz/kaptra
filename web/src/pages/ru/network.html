@@ -1,0 +1,97 @@
+<!--meta {
+ "title": "Тестовая сеть Kaptra: Keplr, кран, параметры",
+ "description": "Подключите тестовую сеть Kaptra (kaptra-testnet-1) к Keplr или Leap, получите бесплатные тестовые KPTR из крана, найдите адреса RPC и REST, chain-id и цену газа.",
+ "crumb": "Тестовая сеть",
+ "scripts": ["network.js"]
+} -->
+<script type="application/json" id="chain-info">{{keplr_json}}</script>
+<div id="net-ui" hidden data-faucet="{{s.faucet_api_url}}" data-explorer="{{s.explorer_url}}"
+  data-online="Сеть работает" data-stale="Новых блоков нет больше минуты" data-offline="Нода сейчас не отвечает, попробуйте позже" data-ago="последний блок {s} с назад"
+  data-nokeplr="Keplr не найден. Установите расширение с keplr.app и обновите страницу." data-noleap="Leap не найден. Установите расширение с leapwallet.io и обновите страницу."
+  data-added="Сеть добавлена. Ваш адрес: {addr}" data-wallet-err="Кошелёк отклонил запрос:"
+  data-bad-addr="Нужен адрес, который начинается с {{s.bech32_prefix}}1" data-sending="Отправляем…" data-sent="Готово, {{s.faucet_amount_kptr}} KPTR отправлены. Транзакция:"
+  data-limit="Этот адрес уже получал токены. Попробуйте через {h} ч." data-failed="Кран не ответил. Попробуйте позже."></div>
+
+<header class="band page-head">
+  <div class="wrap">
+    <p class="crumbs"><a href="{{href:index}}">Kaptra</a> / <a href="{{href:networks}}">Сети</a> / Тестовая сеть</p>
+    <h1>Тестовая сеть Kaptra</h1>
+    <p class="lead">Здесь всё, чтобы попробовать сеть: добавить её в кошелёк, получить бесплатные тестовые KPTR и найти адреса для своих программ. Тестовые токены ничего не стоят, их можно тратить смело.</p>
+    <div class="netnote"><span class="tagx">Testnet</span><p>Вы в <b>тестовой сети</b>: KPTR здесь бесплатные и ничего не стоят. Основная сеть (<code>{{s.mainnet_chain_id}}</code>) скоро, а эта тестовая останется открытой и после её запуска. <a href="{{href:networks}}">Mainnet и Testnet</a></p></div>
+    <div class="stats" aria-live="polite">
+      <div><b><span class="live-dot" id="st-dot"></span><span id="st-height">…</span></b><span id="st-state">Проверяем сеть</span></div>
+      <div><b id="st-vals">…</b><span>активных валидаторов</span></div>
+      <div><b id="st-supply">…</b><span>KPTR в обращении, с учётом сожжённых</span></div>
+      <div class="wide"><b>{{s.chain_id}}</b><span>chain-id</span></div>
+    </div>
+  </div>
+</header>
+
+<section class="band">
+  <div class="wrap net-grid">
+    <div class="panel" id="wallet">
+      <h2>Добавить сеть в кошелёк</h2>
+      <p>Одна кнопка добавляет Kaptra в расширение Keplr или Leap. Кошелёк попросит подтвердить и покажет ваш адрес {{s.bech32_prefix}}1…</p>
+      <div class="row">
+        <button class="btn" type="button" data-wallet="keplr">Добавить в Keplr</button>
+        <button class="btn ghost" type="button" data-wallet="leap">Добавить в Leap</button>
+      </div>
+      <p class="msg" id="wallet-msg" aria-live="polite"></p>
+      <p class="small">На телефоне откройте эту страницу во встроенном браузере Keplr или Leap.</p>
+    </div>
+    <div class="panel" id="faucet">
+      <h2>Кран тестовых KPTR</h2>
+      <p>Выдаёт {{s.faucet_amount_kptr}} KPTR на адрес раз в {{s.faucet_cooldown_hours}} часа. Хватит на сотни переводов и на пробный стейкинг.</p>
+      <form id="faucet-form" novalidate>
+        <div class="field">
+          <label for="faucet-address">Ваш адрес</label>
+          <input type="text" id="faucet-address" name="address" placeholder="{{s.bech32_prefix}}1…" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="row"><button class="btn" type="submit">Получить {{s.faucet_amount_kptr}} KPTR</button></div>
+        <p class="msg" id="faucet-msg" aria-live="polite"></p>
+      </form>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0" id="explorer">
+  <div class="wrap net-grid">
+    <div class="panel">
+      <h2>Обозреватель блоков</h2>
+      <p>Блоки, транзакции, счета, валидаторы, токены, пулы биржи, лаунчпад и платежи x402 в реальном времени, на <a href="{{s.explorer_url}}">block.kaptra.xyz</a>.</p>
+      <div class="row"><a class="btn" href="{{s.explorer_url}}">Открыть обозреватель</a></div>
+    </div>
+    <div class="panel">
+      <h2>Стать валидатором</h2>
+      <p>Майнинга в Kaptra нет: блоки подписывают валидаторы с лицензией. Пошаговая инструкция от сервера до первого подписанного блока.</p>
+      <div class="row"><a class="btn ghost" href="{{href:validators}}">Инструкция для валидаторов</a></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0" id="params">
+  <div class="wrap">
+    <h2 style="margin-bottom:12px">Параметры сети</h2>
+    <p class="lead">Нажмите на значение, чтобы скопировать его. Те же данные в машиночитаемом виде: <a href="/chain.json">chain.json</a>, <a href="/keplr-chain.json">keplr-chain.json</a>, <a href="/assetlist.json">assetlist.json</a>.</p>
+    <div class="scroll"><table class="kvt">
+      <tbody>
+        <tr><td>Chain ID</td><td>{{s.chain_id}}</td></tr>
+        <tr><td>Префикс адресов</td><td>{{s.bech32_prefix}}</td></tr>
+        <tr><td>Единица</td><td>{{s.denom}} (1 KPTR = 10^{{s.decimals}} {{s.denom}})</td></tr>
+        <tr><td>Минимальная цена газа</td><td>{{s.gas_price_low}}{{s.denom}}</td></tr>
+        <tr><td>RPC (CometBFT)</td><td>{{s.rpc_url}}</td></tr>
+        <tr><td>REST (LCD)</td><td>{{s.rest_url}}</td></tr>
+        <tr><td>Генезис</td><td>{{s.genesis_url}}</td></tr>
+        <tr><td>Тип ключа, coin type</td><td>secp256k1, {{s.slip44}}</td></tr>
+        <tr><td>Код</td><td>{{s.repo}}</td></tr>
+      </tbody>
+    </table></div>
+    <h3 style="margin-top:36px">Настроить kaptrad на эту сеть</h3>
+    <div class="code" style="margin-top:14px">
+      <div class="tab"><span>bash</span><button type="button" data-copy="#cli" data-done="Скопировано">Копировать</button></div>
+<pre id="cli">kaptrad config set client chain-id {{s.chain_id}}
+kaptrad config set client node {{s.rpc_url}}
+kaptrad query bank balances kptr1…</pre>
+    </div>
+  </div>
+</section>

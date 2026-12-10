@@ -1,0 +1,18 @@
+{
+  "name": "kaptra-dex-ui",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Веб-интерфейс биржи Kaptra (x/dex) с кошельком Keplr",
+  "scripts": {
+    "build": "esbuild src/app.js --bundle --format=esm --minify --target=es2020 --outfile=dist/app.js",
+    "serve": "npx --yes http-server -p 8081 -c-1 ."
+  },
+  "dependencies": {
+    "@cosmjs/proto-signing": "^0.39.0",
+    "@cosmjs/stargate": "^0.39.0",
+    "protobufjs": "^8.8.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

@@ -1,0 +1,126 @@
+syntax = "proto3";
+package kaptra.gateway.v1;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/gateway/types";
+
+// Params of the USDC gateway.
+//
+// The gateway brings dollars from another chain (USDC on Base, bought with a
+// card through Stripe) into Kaptra and back. Licensed operators confirm each
+// deposit they received outside Kaptra; the module mints the same amount of
+// `denom` and remembers the source transaction, so a deposit can never be
+// credited twice. Withdrawals burn the coins at once and wait in a public
+// queue until an operator pays them out and records the outgoing transaction.
+message Params {
+  // operators may confirm deposits and settle withdrawals.
+  repeated string operators = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // denom minted for deposits and burned for withdrawals, e.g. "uusdc".
+  string denom = 2;
+  // chains the gateway accepts, e.g. ["base"].
+  repeated string chains = 3;
+  // max_deposit caps one deposit in base units; zero means no cap.
+  string max_deposit = 4 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // min_withdrawal is the smallest withdrawal in base units.
+  string min_withdrawal = 5 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // paused stops new deposits and withdrawals (settling queued ones still works).
+  bool paused = 6;
+}
+
+// Deposit is the on-chain receipt of dollars that arrived on another chain.
+// (chain, source_tx) is unique.
+message Deposit {
+  string chain = 1;
+  // source_tx identifies the incoming transfer, e.g. "0x<tx hash>:<log index>".
+  string source_tx = 2;
+  string recipient = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string amount = 4 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // reference is free text from the operator, e.g. the Stripe onramp session id.
+  string reference = 5;
+  string operator = 6 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  int64 height = 7;
+  int64 time = 8;
+}
+
+enum WithdrawalStatus {
+  option (gogoproto.goproto_enum_prefix) = false;
+  WITHDRAWAL_STATUS_UNSPECIFIED = 0;
+  // PENDING: burned on Kaptra, waiting to be paid out.
+  WITHDRAWAL_STATUS_PENDING = 1;
+  // COMPLETED: paid out, dest_tx holds the outgoing transaction.
+  WITHDRAWAL_STATUS_COMPLETED = 2;
+  // REFUNDED: could not be paid out, the coins were minted back to the sender.
+  WITHDRAWAL_STATUS_REFUNDED = 3;
+}
+
+message Withdrawal {
+  uint64 id = 1;
+  string sender = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string amount = 3 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  string chain = 4;
+  // address on the destination chain, e.g. 0x... on Base.
+  string address = 5;
+  WithdrawalStatus status = 6;
+  string dest_tx = 7;
+  string operator = 8 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  int64 created = 9;
+  int64 updated = 10;
+  string note = 11;
+}
+
+// Stats are running totals in base units of denom.
+message Stats {
+  string deposited = 1 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // withdrawn counts completed withdrawals only.
+  string withdrawn = 2 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // pending is burned on Kaptra and still owed on the other chain.
+  string pending = 3 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  uint64 deposits = 4;
+  uint64 withdrawals = 5;
+}
+
+message GenesisState {
+  Params params = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  repeated Deposit deposits = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  repeated Withdrawal withdrawals = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  uint64 next_withdrawal_id = 4;
+  Stats stats = 5 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}

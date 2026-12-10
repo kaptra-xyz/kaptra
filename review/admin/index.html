@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Kaptra · проверка токенов</title>
+<style>
+  :root { --bg: #0d1117; --panel: #161b22; --line: #2a313c; --text: #e6edf3; --muted: #8b949e; --accent: #f2500f; --ok: #2ea043; --warn: #d29922; --bad: #f85149; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 14px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; } header h1 span { color: var(--muted); font-weight: 400; }
+  header .grow { flex: 1; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 24px 60px; }
+  nav { display: flex; gap: 6px; flex-wrap: wrap; }
+  button, .btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: none; color: var(--text); font: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.ok { border-color: var(--ok); color: #7ee787; } button.bad { border-color: var(--bad); color: #ffa198; }
+  button.on { border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  input, select, textarea { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
+  textarea { min-height: 70px; resize: vertical; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .head { display: flex; gap: 12px; align-items: center; }
+  .logo { width: 48px; height: 48px; border-radius: 50%; background: var(--line); display: grid; place-items: center; font-weight: 600; overflow: hidden; flex: none; }
+  .logo img { width: 100%; height: 100%; object-fit: cover; }
+  h3 { margin: 0; font-size: 16px; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); margin-right: 4px; }
+  .badge.ok, .c-ok { color: #7ee787; border-color: var(--ok); } .badge.warn, .c-warn { color: #e3b341; border-color: var(--warn); } .badge.bad, .c-bad { color: #ffa198; border-color: var(--bad); }
+  .checks { list-style: none; padding: 0; margin: 10px 0; }
+  .checks li { padding: 2px 0; } .checks li::before { content: '● '; }
+  .ai { border-left: 3px solid var(--line); padding: 6px 12px; margin: 10px 0; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+  .actions input { max-width: 380px; }
+  table { width: 100%; border-collapse: collapse; } td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  code { font-size: 12px; word-break: break-all; }
+  a { color: #a5c4ff; }
+  .msg { padding: 10px 12px; border-radius: 8px; margin: 10px 0; } .msg.error { background: #f8514922; color: #ffa198; } .msg.success { background: #2ea04322; color: #7ee787; }
+  .desc { white-space: pre-wrap; margin: 8px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Kaptra <span>· проверка токенов</span></h1>
+  <nav id="nav" hidden>
+    <button data-tab="apps" class="on">Заявки</button><button data-tab="tokens">Токены</button><button data-tab="ads">Реклама</button><button data-tab="settings">Настройки</button><button data-tab="log">Журнал</button>
+  </nav>
+  <div class="grow"></div>
+  <span id="aiState" class="small muted"></span>
+  <button id="logout" hidden>Выйти</button>
+</header>
+<main>
+  <section id="login" class="panel" style="max-width:460px;margin:40px auto">
+    <h3>Вход для команды</h3>
+    <label for="key">Ключ администратора</label>
+    <input id="key" type="password" autocomplete="current-password">
+    <p class="small muted">Ключ выдаёт команда <code>bash deploy/server-review.sh admin-key</code> на первом сервере. Он хранится только в этой вкладке.</p>
+    <div class="actions"><button class="primary" id="loginBtn">Войти</button></div>
+    <div id="loginMsg"></div>
+  </section>
+
+  <section id="tab-apps" hidden>
+    <div class="actions" style="margin-top:0;margin-bottom:12px" id="filters">
+      <button data-s="pending" class="on">Ждут решения</button><button data-s="checking">Проверяются</button>
+      <button data-s="approved">Одобрены</button><button data-s="rejected">Отклонены</button><button data-s="">Все</button>
+      <span class="grow"></span><span class="small muted" id="mode"></span>
+    </div>
+    <div id="apps"></div>
+  </section>
+
+  <section id="tab-tokens" hidden>
+    <div class="panel">
+      <h3>Добавить токен без проверки</h3>
+      <p class="small muted">Свой токен команды («официальный»), токен, проверенный иначе («проверен»), или токен, который нужно скрыть на сайтах Kaptra («скрыт»). Токен уже должен быть в сети. Чтобы выпустить свой токен через страницу выпуска без проверки, добавьте адрес кошелька команды в «Настройки».</p>
+      <div class="row">
+        <div><label for="tDenom">Адрес токена (denom)</label><input id="tDenom" placeholder="factory/kptr1…/name"></div>
+        <div><label for="tStatus">Статус</label><select id="tStatus"><option value="official">официальный Kaptra</option><option value="verified">проверен</option><option value="blocked">скрыт на сайтах</option></select></div>
+      </div>
+      <div class="row">
+        <div><label for="tSymbol">Тикер (пусто: из сети)</label><input id="tSymbol" maxlength="12"></div>
+        <div><label for="tName">Название (пусто: из сети)</label><input id="tName" maxlength="64"></div>
+        <div><label for="tSite">Сайт</label><input id="tSite" maxlength="256" placeholder="https://"></div>
+      </div>
+      <label for="tDesc">Описание</label><textarea id="tDesc" maxlength="1000"></textarea>
+      <div class="row">
+        <div><label for="tLogo">Логотип (PNG, JPEG, WebP, до 300 КБ)</label><input id="tLogo" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></div>
+        <div><label for="tNote">Заметка для команды</label><input id="tNote" maxlength="500"></div>
+      </div>
+      <div class="actions"><button class="primary" id="tAdd">Добавить</button></div>
+      <div id="tMsg"></div>
+    </div>
+    <div class="panel"><h3 style="margin-bottom:8px">Список на сайтах Kaptra</h3><div id="tokens" class="muted">Загрузка…</div></div>
+  </section>
+
+  <section id="tab-ads" hidden>
+    <div class="panel">
+      <h3>Рекламные места в обозревателе</h3>
+      <p class="small muted">Два места на block.kaptra.xyz: <b>баннер под шапкой</b> (текст, картинка, кнопка) и <b>строка «Sponsored» у поиска</b> (только текст). Платная реклама всегда помечена «Sponsored / Patrocinado / Реклама», своя — «Kaptra». Чужих скриптов и слежки нет: обозреватель берёт отсюда только текст, картинку и ссылку. Изменения видны на сайте в течение пары минут.</p>
+      <label><input type="checkbox" id="aHouse" style="width:auto"> Когда на месте нет действующей рекламы, показывать свои проекты: лаунчпад, игры и новые проверенные токены</label>
+      <div id="aHouseList" class="small muted"></div>
+    </div>
+    <div class="panel">
+      <h3>Рекламодатели</h3>
+      <p class="small muted">Перед тем как показывать чужую рекламу, добавьте рекламодателя. Его сайт проверяется так же, как сайт токена (открывается, не заглушка, домену больше 3 месяцев, не соцсеть). Затем человек из команды нажимает «Проверен». Реклама непроверенного рекламодателя не показывается, а ссылка в ней может вести только на его сайт.</p>
+      <div id="advList" class="muted">Загрузка…</div>
+      <div class="row">
+        <div><label for="vName">Название компании или проекта</label><input id="vName" maxlength="80"></div>
+        <div><label for="vSite">Сайт</label><input id="vSite" maxlength="256" placeholder="https://"></div>
+        <div><label for="vContact">Контакт (почта, Telegram)</label><input id="vContact" maxlength="200"></div>
+      </div>
+      <div class="row">
+        <div><label for="vWallet">Кошелёк Kaptra для оплаты (необязательно)</label><input id="vWallet" maxlength="100" placeholder="kptr1…"></div>
+        <div><label for="vNote">Заметка для команды (договор, сумма, сроки)</label><input id="vNote" maxlength="500"></div>
+      </div>
+      <div class="actions"><button class="primary" id="vAdd">Добавить и проверить сайт</button></div>
+      <div id="vMsg"></div>
+    </div>
+    <div class="panel">
+      <h3 id="adFormTitle">Новое объявление</h3>
+      <div class="row">
+        <div><label for="adPlace">Место</label><select id="adPlace"><option value="header">Баннер под шапкой (до 140 знаков, картинка)</option><option value="search">Строка у поиска (до 90 знаков)</option></select></div>
+        <div><label for="adAdv">Рекламодатель</label><select id="adAdv"></select></div>
+        <div><label for="adUrl">Ссылка (https)</label><input id="adUrl" maxlength="500" placeholder="https://"></div>
+      </div>
+      <div class="row">
+        <div><label for="adTextEn">Текст EN (обязательно)</label><input id="adTextEn" maxlength="140"></div>
+        <div><label for="adTextEs">Текст ES (пусто: как EN)</label><input id="adTextEs" maxlength="140"></div>
+        <div><label for="adTextRu">Текст RU (пусто: как EN)</label><input id="adTextRu" maxlength="140"></div>
+      </div>
+      <div class="row">
+        <div><label for="adCtaEn">Кнопка EN</label><input id="adCtaEn" maxlength="24" placeholder="Learn more"></div>
+        <div><label for="adCtaEs">Кнопка ES</label><input id="adCtaEs" maxlength="24" placeholder="Saber más"></div>
+        <div><label for="adCtaRu">Кнопка RU</label><input id="adCtaRu" maxlength="24" placeholder="Подробнее"></div>
+      </div>
+      <div class="row">
+        <div><label for="adStart">Показывать с (пусто: сразу)</label><input id="adStart" type="date"></div>
+        <div><label for="adEnd">Показывать до, не включая (пусто: без срока)</label><input id="adEnd" type="date"></div>
+        <div><label for="adWeight">Вес при ротации (1–100)</label><input id="adWeight" type="number" min="1" max="100" value="1"></div>
+      </div>
+      <div class="row">
+        <div><label for="adImg">Картинка для баннера (PNG, JPEG, WebP, до 300 КБ, высота показа 44 px)</label><input id="adImg" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></div>
+        <div><label for="adNote">Заметка для команды</label><input id="adNote" maxlength="500"></div>
+        <div><label>&nbsp;</label><label style="margin:0"><input type="checkbox" id="adOn" style="width:auto" checked> Включено</label><label style="margin:4px 0 0" id="adNoImgL" hidden><input type="checkbox" id="adNoImg" style="width:auto"> Убрать картинку</label></div>
+      </div>
+      <p class="small muted">Запрещены обещания дохода («гарантированно», «100x», «пассивный доход») и запрещённые слова: такое объявление не сохранится.</p>
+      <div class="actions"><button class="primary" id="adSave">Сохранить</button><button id="adCancel" hidden>Отменить правку</button></div>
+      <div id="adMsg"></div>
+    </div>
+    <div class="panel"><h3 style="margin-bottom:8px">Объявления</h3><div id="adList" class="muted">Загрузка…</div></div>
+  </section>
+
+  <section id="tab-settings" hidden>
+    <div class="panel">
+      <h3>Режим проверки</h3>
+      <label for="sMode">Режим</label>
+      <select id="sMode">
+        <option value="auto">Автоматический: явные случаи решают правила и ИИ, спорные ждут человека</option>
+        <option value="manual">Ручной: правила и ИИ только советуют, решает человек</option>
+      </select>
+      <div class="row">
+        <div><label for="sApprove">Одобрять сразу, если риск по оценке ИИ не выше</label><input id="sApprove" type="number" min="0" max="100"></div>
+        <div><label for="sReject">Отклонять сразу, если риск не ниже</label><input id="sReject" type="number" min="0" max="100"></div>
+      </div>
+      <p class="small muted">В автоматическом режиме заявка с любым красным пунктом правил (чужой бренд, нет сайта, домену меньше 30 дней, запрещённые слова) отклоняется сразу. Одобряется сразу, только если ИИ сказал «одобрить», риск не выше порога и у правил нет жёлтых пунктов. Остальное ждёт решения во вкладке «Заявки».</p>
+      <label for="sTeam">Адреса кошельков команды (по одному в строке): их токены одобряются без проверки и получают отметку «официальный»</label>
+      <textarea id="sTeam" placeholder="kptr1…"></textarea>
+      <div class="actions"><button class="primary" id="sSave">Сохранить</button></div>
+      <div id="sMsg"></div>
+    </div>
+  </section>
+
+  <section id="tab-log" hidden><div class="panel"><div id="log" class="muted">Загрузка…</div></div></section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const safeUrl = (u) => /^https?:\/\//i.test(u || '') ? u : '';
+const when = (s) => s ? new Date(s).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' }) : '';
+let key = sessionStorage.getItem('kaptra-review-key') || '';
+let filter = 'pending', tab = 'apps', settings = null;
+
+async function api(path, body) {
+  const r = await fetch('/api/review/admin/' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { Authorization: 'Bearer ' + key, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { logout(); throw new Error(j.error || 'нужен вход'); }
+  if (!r.ok) throw new Error(j.error || 'ошибка ' + r.status);
+  return j;
+}
+const msg = (el, text, kind = 'error') => { el.innerHTML = text ? `<div class="msg ${kind}">${esc(text)}</div>` : ''; };
+
+// ------------------------------------------------------------ login
+async function login() {
+  key = $('key').value.trim() || key;
+  try {
+    const s = await api('settings');
+    sessionStorage.setItem('kaptra-review-key', key);
+    settings = s.settings;
+    $('aiState').textContent = s.ai ? 'ИИ: ' + s.ai : 'ИИ выключен: нет ключа ANTHROPIC_API_KEY, работают только правила';
+    $('login').hidden = true; $('nav').hidden = false; $('logout').hidden = false;
+    show('apps');
+  } catch (e) { msg($('loginMsg'), e.message); }
+}
+function logout() {
+  key = ''; sessionStorage.removeItem('kaptra-review-key');
+  $('login').hidden = false; $('nav').hidden = true; $('logout').hidden = true;
+  document.querySelectorAll('main > section:not(#login)').forEach((s) => s.hidden = true);
+}
+$('loginBtn').onclick = login;
+$('key').onkeydown = (e) => { if (e.key === 'Enter') login(); };
+$('logout').onclick = logout;
+
+function show(t) {
+  if (!key) return logout(); // nothing of the admin is shown before a successful login
+  tab = t;
+  document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+  document.querySelectorAll('main > section:not(#login)').forEach((s) => s.hidden = s.id !== 'tab-' + t);
+  ({ apps: loadApps, tokens: loadTokens, ads: loadAds, settings: loadSettings, log: loadLog })[t]();
+}
+document.querySelectorAll('#nav button').forEach((b) => b.onclick = () => show(b.dataset.tab));
+
+// ------------------------------------------------------------ applications
+const STATUS = { checking: ['warn', 'проверяется'], pending: ['warn', 'ждёт решения'], approved: ['ok', 'одобрено'], rejected: ['bad', 'отклонено'] };
+const VERDICT = { approve: ['ok', 'одобрить'], review: ['warn', 'нужен человек'], reject: ['bad', 'отклонить'] };
+document.querySelectorAll('#filters button').forEach((b) => b.onclick = () => {
+  filter = b.dataset.s; document.querySelectorAll('#filters button').forEach((x) => x.classList.toggle('on', x === b)); loadApps();
+});
+function logoHtml(url, sym) { return `<div class="logo">${url ? `<img src="${esc(url)}" alt="">` : esc((sym || '?').slice(0, 3))}</div>`; }
+function appCard(a) {
+  const [sc, st] = STATUS[a.status] || ['', a.status];
+  const ai = a.ai;
+  const aiHtml = !ai ? '<div class="ai muted">ИИ не смотрел заявку (выключен или ещё работает).</div>'
+    : ai.error ? `<div class="ai c-bad">ИИ не смог проверить: ${esc(ai.error)}</div>`
+    : `<div class="ai"><b>ИИ:</b> <span class="badge ${VERDICT[ai.verdict]?.[0] || ''}">${esc(VERDICT[ai.verdict]?.[1] || ai.verdict)}</span> риск <b>${esc(ai.risk)}</b>/100
+        <div>${esc(ai.summary)}</div>
+        ${(ai.reasons || []).length ? `<ul class="small">${ai.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
+        ${(ai.sources || []).length ? `<div class="small muted">Смотрел: ${ai.sources.map((u) => safeUrl(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer nofollow">${esc(u)}</a>` : '').join(', ')}</div>` : ''}
+        <div class="small muted">${esc(ai.model || '')}</div></div>`;
+  const site = safeUrl(a.website);
+  return `<div class="panel" data-id="${esc(a.id)}">
+    <div class="head">${logoHtml(a.logoUrl, a.symbol)}<div style="flex:1"><h3>${esc(a.name)} · ${esc(a.symbol)}</h3>
+      <div class="small muted">${a.kind === 'launch' ? 'лаунчпад' : 'выпуск токена'} · подана ${when(a.created)}${a.replacedBy ? ' · заменена новой заявкой' : ''}</div></div>
+      <div><span class="badge ${sc}">${st}</span>${a.official ? '<span class="badge ok">официальный</span>' : ''}${a.madeBy === 'ai' ? `<span class="badge warn" title="Заявку подал ИИ-агент${a.agent ? ': ' + esc(a.agent) : ''}${a.agentKey ? '; адрес — ключ агента в сети' : ''}">Made by AI</span>` : ''}${a.decidedBy ? `<div class="small muted">решил: ${esc(a.decidedBy === 'auto' ? 'автомат' : a.decidedBy === 'team' ? 'адрес команды' : 'человек')} ${when(a.decided)}</div>` : ''}</div></div>
+    <div class="small" style="margin-top:8px">Сайт: ${site ? `<a href="${esc(site)}" target="_blank" rel="noopener noreferrer nofollow">${esc(site)}</a>` : '<span class="c-bad">нет</span>'}
+      ${a.site?.registered ? ` · домен с ${esc(a.site.registered)}` : ''} · контакт: ${esc(a.contact || '—')}</div>
+    <div class="small">Кошелёк: <code>${esc(a.owner)}</code>${a.denom ? ` · токен в сети: <code>${esc(a.denom)}</code>` : ''}</div>
+    <div class="desc">${esc(a.description || '(без описания)')}</div>
+    <ul class="checks">${(a.checks || []).map((c) => `<li class="c-${esc(c.level)}">${esc(c.text)}</li>`).join('')}</ul>
+    ${aiHtml}
+    ${a.note ? `<div class="small muted">Заметка: ${esc(a.note)}</div>` : ''}
+    <div class="actions">
+      <input placeholder="Заметка (необязательно)" class="note">
+      <button class="ok" data-act="approve">Одобрить</button>
+      <button class="bad" data-act="reject">Отклонить</button>
+      <button data-act="recheck">Проверить заново</button>
+    </div><div class="out"></div></div>`;
+}
+async function loadApps() {
+  try {
+    const j = await api('applications' + (filter ? '?status=' + filter : ''));
+    $('mode').textContent = settings ? (settings.mode === 'auto' ? 'Режим: автоматический' : 'Режим: ручной') : '';
+    $('apps').innerHTML = j.applications.map(appCard).join('') || '<div class="panel muted">Заявок нет.</div>';
+    $('apps').querySelectorAll('button[data-act]').forEach((b) => b.onclick = () => act(b));
+  } catch (e) { msg($('apps'), e.message); }
+}
+async function act(b) {
+  const card = b.closest('[data-id]'); const id = card.dataset.id; const note = card.querySelector('.note').value;
+  b.disabled = true;
+  try {
+    if (b.dataset.act === 'recheck') { msg(card.querySelector('.out'), 'Проверяю заново, это может занять минуту…', 'success'); await api('recheck', { id }); }
+    else await api('decide', { id, decision: b.dataset.act, note });
+    loadApps();
+  } catch (e) { msg(card.querySelector('.out'), e.message); b.disabled = false; }
+}
+
+// ------------------------------------------------------------ tokens
+const TSTATUS = { official: ['ok', 'официальный'], verified: ['ok', 'проверен'], blocked: ['bad', 'скрыт'] };
+async function loadTokens() {
+  try {
+    const j = await api('tokens');
+    const rows = j.tokens.sort((a, b) => a.symbol.localeCompare(b.symbol)).map((t) => `<tr>
+      <td>${logoHtml(t.logoUrl, t.symbol)}</td><td><b>${esc(t.symbol)}</b><div class="small muted">${esc(t.name)}</div></td>
+      <td><span class="badge ${TSTATUS[t.status]?.[0]}">${TSTATUS[t.status]?.[1] || esc(t.status)}</span>${t.madeBy === 'ai' ? ' <span class="badge warn">Made by AI</span>' : ''}<div class="small muted">${t.app ? 'по заявке' : 'добавлен вручную'} ${when(t.added)}</div></td>
+      <td><code>${esc(t.denom)}</code>${t.note ? `<div class="small muted">${esc(t.note)}</div>` : ''}</td>
+      <td><button class="bad" data-d="${esc(t.denom)}">Убрать из списка</button></td></tr>`).join('');
+    $('tokens').innerHTML = rows ? `<table>${rows}</table>` : 'Пока пусто.';
+    $('tokens').querySelectorAll('button[data-d]').forEach((b) => b.onclick = async () => {
+      if (!confirm('Убрать ' + b.dataset.d + ' из списка? Токен перестанет быть отмеченным (или перестанет быть скрытым).')) return;
+      try { await api('token/remove', { denom: b.dataset.d }); loadTokens(); } catch (e) { alert(e.message); }
+    });
+  } catch (e) { msg($('tokens'), e.message); }
+}
+const fileData = (f) => new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = fail; r.readAsDataURL(f); });
+$('tAdd').onclick = async () => {
+  const btn = $('tAdd'); btn.disabled = true;
+  try {
+    const f = $('tLogo').files[0];
+    if (f && f.size > 300 * 1024) throw new Error('Логотип больше 300 КБ');
+    await api('token', { denom: $('tDenom').value.trim(), status: $('tStatus').value, symbol: $('tSymbol').value.trim(), name: $('tName').value.trim(),
+      website: $('tSite').value.trim(), description: $('tDesc').value.trim(), note: $('tNote').value.trim(), logo: f ? await fileData(f) : '' });
+    msg($('tMsg'), 'Готово', 'success');
+    ['tDenom', 'tSymbol', 'tName', 'tSite', 'tDesc', 'tNote', 'tLogo'].forEach((i) => $(i).value = '');
+    loadTokens();
+  } catch (e) { msg($('tMsg'), e.message); } finally { btn.disabled = false; }
+};
+
+// ------------------------------------------------------------ ads
+const ADSTATE = { live: ['ok', 'показывается'], off: ['', 'выключено'], scheduled: ['warn', 'ждёт даты начала'], ended: ['', 'срок закончился'], advertiser_unverified: ['bad', 'рекламодатель не проверен'] };
+const ADVSTATE = { pending: ['warn', 'ждёт проверки'], verified: ['ok', 'проверен'], rejected: ['bad', 'отклонён'] };
+const PLACE = { header: 'баннер под шапкой', search: 'строка у поиска' };
+let adData = null, editing = '';
+const dateOnly = (s) => s ? s.slice(0, 10) : '';
+async function loadAds() {
+  try {
+    adData = await api('ads');
+    $('aHouse').checked = adData.settings.houseFallback;
+    const hl = adData.house.filter((h) => h.placement === 'header');
+    $('aHouseList').innerHTML = 'Свои проекты сейчас: ' + hl.map((h) => esc(h.text.ru)).join(' · ');
+    $('adAdv').innerHTML = '<option value="kaptra">Kaptra (свой проект, пометка «Kaptra»)</option>' + adData.advertisers.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}${a.status === 'verified' ? '' : ' (не проверен)'}</option>`).join('');
+    $('advList').innerHTML = adData.advertisers.length ? `<table>${adData.advertisers.map((a) => `<tr data-v="${esc(a.id)}">
+      <td><b>${esc(a.name)}</b><div class="small"><a href="${esc(safeUrl(a.website))}" target="_blank" rel="noopener noreferrer nofollow">${esc(a.website)}</a></div><div class="small muted">${esc(a.contact)}${a.wallet ? ' · <code>' + esc(a.wallet) + '</code>' : ''}${a.note ? ' · ' + esc(a.note) : ''}</div></td>
+      <td><span class="badge ${ADVSTATE[a.status]?.[0]}">${ADVSTATE[a.status]?.[1] || esc(a.status)}</span><ul class="checks small">${(a.checks || []).map((c) => `<li class="c-${esc(c.level)}">${esc(c.text)}</li>`).join('')}</ul></td>
+      <td><div class="actions" style="margin:0"><button class="ok" data-va="verify">Проверен</button><button class="bad" data-va="reject">Отклонить</button><button data-va="recheck">Проверить сайт заново</button><button data-va="remove">Удалить</button></div><div class="out"></div></td></tr>`).join('')}</table>` : 'Пока нет. Своя реклама Kaptra рекламодателя не требует.';
+    $('advList').querySelectorAll('button[data-va]').forEach((b) => b.onclick = () => advAct(b));
+    $('adList').innerHTML = adData.ads.length ? `<table>${adData.ads.map((a) => {
+      const adv = a.advertiser === 'kaptra' ? 'Kaptra' : (adData.advertisers.find((v) => v.id === a.advertiser)?.name || '?');
+      return `<tr data-a="${esc(a.id)}"><td>${a.imageUrl ? `<img src="${esc(a.imageUrl)}" alt="" style="height:36px;max-width:120px">` : ''}</td>
+      <td><b>${esc(a.text.ru || a.text.en)}</b>${a.cta.en ? ` <span class="muted">[${esc(a.cta.ru || a.cta.en)}]</span>` : ''}<div class="small muted">${esc(PLACE[a.placement])} · ${esc(adv)} · вес ${a.weight}${a.start ? ' · с ' + esc(dateOnly(a.start)) : ''}${a.end ? ' · до ' + esc(dateOnly(a.end)) : ''}</div>
+        <div class="small"><a href="${esc(safeUrl(a.url))}" target="_blank" rel="noopener noreferrer nofollow">${esc(a.url)}</a></div>${(a.warnings || []).map((w) => `<div class="small c-warn">${esc(w.text)}</div>`).join('')}</td>
+      <td><span class="badge ${ADSTATE[a.state]?.[0]}">${ADSTATE[a.state]?.[1] || esc(a.state)}</span></td>
+      <td><div class="actions" style="margin:0"><button data-aa="edit">Изменить</button><button data-aa="toggle">${a.enabled ? 'Выключить' : 'Включить'}</button><button class="bad" data-aa="remove">Удалить</button></div></td></tr>`;
+    }).join('')}</table>` : 'Пока нет своих объявлений: на местах показываются проекты Kaptra (если галочка выше включена).';
+    $('adList').querySelectorAll('button[data-aa]').forEach((b) => b.onclick = () => adAct(b));
+  } catch (e) { msg($('adList'), e.message); }
+}
+$('aHouse').onchange = async () => { try { await api('ads/settings', { houseFallback: $('aHouse').checked }); } catch (e) { alert(e.message); } };
+async function advAct(b) {
+  const id = b.closest('[data-v]').dataset.v; const out = b.closest('td').querySelector('.out');
+  b.disabled = true;
+  try {
+    if (b.dataset.va === 'remove') { if (!confirm('Удалить рекламодателя?')) return; await api('advertiser/remove', { id }); }
+    else if (b.dataset.va === 'recheck') await api('advertiser/recheck', { id });
+    else await api('advertiser/decide', { id, decision: b.dataset.va });
+    loadAds();
+  } catch (e) { msg(out, e.message); } finally { b.disabled = false; }
+}
+$('vAdd').onclick = async () => {
+  const btn = $('vAdd'); btn.disabled = true; msg($('vMsg'), 'Проверяю сайт…', 'success');
+  try {
+    await api('advertiser', { name: $('vName').value.trim(), website: $('vSite').value.trim(), contact: $('vContact').value.trim(), wallet: $('vWallet').value.trim(), note: $('vNote').value.trim() });
+    ['vName', 'vSite', 'vContact', 'vWallet', 'vNote'].forEach((i) => $(i).value = '');
+    msg($('vMsg'), 'Добавлен. Посмотрите результат проверки сайта и нажмите «Проверен».', 'success'); loadAds();
+  } catch (e) { msg($('vMsg'), e.message); } finally { btn.disabled = false; }
+};
+const AD_FIELDS = ['adUrl', 'adTextEn', 'adTextEs', 'adTextRu', 'adCtaEn', 'adCtaEs', 'adCtaRu', 'adStart', 'adEnd', 'adNote', 'adImg'];
+function resetAdForm() {
+  editing = ''; AD_FIELDS.forEach((i) => $(i).value = ''); $('adWeight').value = 1; $('adOn').checked = true; $('adNoImg').checked = false;
+  $('adNoImgL').hidden = true; $('adCancel').hidden = true; $('adFormTitle').textContent = 'Новое объявление';
+}
+$('adCancel').onclick = resetAdForm;
+async function adAct(b) {
+  const a = adData.ads.find((x) => x.id === b.closest('[data-a]').dataset.a);
+  if (b.dataset.aa === 'remove') { if (!confirm('Удалить объявление?')) return; try { await api('ads/remove', { id: a.id }); loadAds(); } catch (e) { alert(e.message); } return; }
+  if (b.dataset.aa === 'toggle') { try { await api('ads/ad', { ...a, image: '', enabled: !a.enabled }); loadAds(); } catch (e) { alert(e.message); } return; }
+  editing = a.id; $('adFormTitle').textContent = 'Правка объявления'; $('adCancel').hidden = false; $('adNoImgL').hidden = !a.image;
+  $('adPlace').value = a.placement; $('adAdv').value = a.advertiser; $('adUrl').value = a.url;
+  $('adTextEn').value = a.text.en; $('adTextEs').value = a.text.es; $('adTextRu').value = a.text.ru;
+  $('adCtaEn').value = a.cta.en; $('adCtaEs').value = a.cta.es; $('adCtaRu').value = a.cta.ru;
+  $('adStart').value = dateOnly(a.start); $('adEnd').value = dateOnly(a.end); $('adWeight').value = a.weight; $('adOn').checked = a.enabled; $('adNote').value = a.note || '';
+  $('adFormTitle').scrollIntoView({ behavior: 'smooth' });
+}
+$('adSave').onclick = async () => {
+  const btn = $('adSave'); btn.disabled = true;
+  try {
+    const f = $('adImg').files[0];
+    if (f && f.size > 300 * 1024) throw new Error('Картинка больше 300 КБ');
+    await api('ads/ad', { id: editing, placement: $('adPlace').value, advertiser: $('adAdv').value, url: $('adUrl').value.trim(),
+      text: { en: $('adTextEn').value, es: $('adTextEs').value, ru: $('adTextRu').value }, cta: { en: $('adCtaEn').value, es: $('adCtaEs').value, ru: $('adCtaRu').value },
+      start: $('adStart').value, end: $('adEnd').value, weight: Number($('adWeight').value), enabled: $('adOn').checked, note: $('adNote').value,
+      image: f ? await fileData(f) : '', removeImage: $('adNoImg').checked });
+    msg($('adMsg'), 'Сохранено', 'success'); resetAdForm(); loadAds();
+  } catch (e) { msg($('adMsg'), e.message); } finally { btn.disabled = false; }
+};
+
+// ------------------------------------------------------------ settings
+async function loadSettings() {
+  const j = await api('settings'); settings = j.settings;
+  $('sMode').value = settings.mode; $('sApprove').value = settings.approveBelow; $('sReject').value = settings.rejectAbove; $('sTeam').value = settings.team.join('\n');
+}
+$('sSave').onclick = async () => {
+  try {
+    const j = await api('settings', { mode: $('sMode').value, approveBelow: Number($('sApprove').value), rejectAbove: Number($('sReject').value), team: $('sTeam').value });
+    settings = j.settings; msg($('sMsg'), 'Сохранено', 'success');
+  } catch (e) { msg($('sMsg'), e.message); }
+};
+
+// ------------------------------------------------------------ log
+const WHAT = { applied: 'заявка', approved: 'одобрено', rejected: 'отклонено', pending: 'ждёт', linked: 'токен появился в сети', settings: 'настройки' };
+async function loadLog() {
+  try {
+    const j = await api('log');
+    $('log').innerHTML = `<table>${j.log.map((l) => `<tr><td class="small muted">${when(l.at)}</td><td>${esc(WHAT[l.what] || l.what)}</td><td>${esc(l.symbol || '')}</td><td class="small muted">${esc(l.who)}</td><td class="small">${esc(l.note || '')}</td></tr>`).join('')}</table>` || 'Пусто.';
+  } catch (e) { msg($('log'), e.message); }
+}
+
+setInterval(() => { if (key && tab === 'apps' && !document.hidden && !document.activeElement?.classList.contains('note')) loadApps(); }, 20000);
+if (key) login();
+</script>
+</body>
+</html>

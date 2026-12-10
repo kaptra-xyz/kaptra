@@ -1,0 +1,82 @@
+# Publishes the client libraries:
+#   npm:  kaptra-pay (payments/ts), kaptra-agent (agents/ts), kaptra-mcp (agents/mcp, a thin `npx kaptra-mcp` wrapper),
+#         kaptra-game-server (games/server)
+#   PyPI: kaptra-pay (payments/python)
+# Run it from the Actions tab (Run workflow) or push a tag like libs-v0.1.0.
+# Setup, once (no secrets in chat):
+#   npm  - repository secret NPM_TOKEN: a granular token of your npm account with
+#          "Read and write" for packages (later you can switch to trusted publishing).
+#   PyPI - on pypi.org add a pending trusted publisher: project kaptra-pay, owner
+#          kaptra-xyz, repository kaptra, workflow publish-libs.yml, environment pypi.
+name: Publish libraries
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "npm, pypi or both"
+        default: both
+  push:
+    tags: ["libs-v*"]
+permissions:
+  contents: read
+jobs:
+  npm:
+    if: github.event_name == 'push' || inputs.target != 'pypi'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: kaptra-pay
+        working-directory: payments/ts
+        run: |
+          npm ci && npm test
+          v=$(node -p "require('./package.json').version")
+          if npm view "kaptra-pay@$v" version >/dev/null 2>&1; then echo "kaptra-pay@$v already on npm, skipping"; else npm publish; fi
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: kaptra-agent
+        working-directory: agents/ts
+        run: |
+          npm ci && npm test
+          npm pkg set dependencies.kaptra-pay="^$(node -p "require('../../payments/ts/package.json').version")"
+          v=$(node -p "require('./package.json').version")
+          if npm view "kaptra-agent@$v" version >/dev/null 2>&1; then echo "kaptra-agent@$v already on npm, skipping"; else npm publish; fi
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: kaptra-mcp
+        working-directory: agents/mcp
+        run: |
+          v=$(node -p "require('./package.json').version")
+          if npm view "kaptra-mcp@$v" version >/dev/null 2>&1; then echo "kaptra-mcp@$v already on npm, skipping"; else npm publish; fi
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: kaptra-game-server
+        working-directory: games/server
+        run: |
+          npm ci && npm run build && npm test
+          v=$(node -p "require('./package.json').version")
+          if npm view "kaptra-game-server@$v" version >/dev/null 2>&1; then echo "kaptra-game-server@$v already on npm, skipping"; else npm publish; fi
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+  pypi:
+    if: github.event_name == 'push' || inputs.target != 'npm'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read   # a job's own permissions replace the top-level ones: without this the private repo can not be checked out
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build
+        working-directory: payments/python
+        run: python -m pip install build && python -m build
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: payments/python/dist
+          skip-existing: true

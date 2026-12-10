@@ -1,0 +1,100 @@
+syntax = "proto3";
+package kaptra.tokenfactory.v1;
+
+import "amino/amino.proto";
+import "cosmos/base/v1beta1/coin.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "google/api/annotations.proto";
+import "kaptra/tokenfactory/v1/tokenfactory.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/tokenfactory/types";
+
+// Query defines the tokenfactory Query service.
+service Query {
+  rpc Params(QueryParamsRequest) returns (QueryParamsResponse) {
+    option (google.api.http).get = "/kaptra/tokenfactory/v1/params";
+  }
+  // Token returns everything a wallet or an exchange needs to know about a
+  // token, including the safety flags.
+  rpc Token(QueryTokenRequest) returns (QueryTokenResponse) {
+    option (google.api.http).get = "/kaptra/tokenfactory/v1/token";
+  }
+  // Tokens lists tokens, newest first. With creator set, only that creator's.
+  rpc Tokens(QueryTokensRequest) returns (QueryTokensResponse) {
+    option (google.api.http).get = "/kaptra/tokenfactory/v1/tokens";
+  }
+  // CreationFee lists what creating a token costs right now, one entry per
+  // accepted currency: the creator pays any one of them (fee_denom).
+  rpc CreationFee(QueryCreationFeeRequest) returns (QueryCreationFeeResponse) {
+    option (google.api.http).get = "/kaptra/tokenfactory/v1/creation_fee";
+  }
+}
+
+message QueryCreationFeeRequest {}
+
+message QueryCreationFeeResponse {
+  // options: pay exactly one of these coins.
+  repeated cosmos.base.v1beta1.Coin options = 1 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true,
+    (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins"
+  ];
+  // usd_fee in US dollars, 6 decimals; zero when the fee is fixed in KPTR.
+  string usd_fee = 2 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // kptr_market_price is true when the KPTR option follows the market price,
+  // false when it is the fixed fallback denom_creation_fee.
+  bool kptr_market_price = 3;
+}
+
+message QueryParamsRequest {}
+
+message QueryParamsResponse {
+  Params params = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryTokenRequest {
+  // denom (factory/...) or symbol.
+  string denom = 1;
+}
+
+// TokenView joins the factory record, the bank metadata and the supply.
+message TokenView {
+  DenomInfo info = 1 [(gogoproto.nullable) = false];
+  string name = 2;
+  string symbol = 3;
+  string description = 4;
+  string uri = 5;
+  uint32 decimals = 6;
+  string supply = 7 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false
+  ];
+  // supply_locked is true when nobody can ever mint more: minting was
+  // disabled or the admin role was renounced.
+  bool supply_locked = 8;
+  // admin_renounced is true when metadata can never change again.
+  bool admin_renounced = 9;
+}
+
+message QueryTokenResponse {
+  TokenView token = 1 [(gogoproto.nullable) = false];
+}
+
+message QueryTokensRequest {
+  string creator = 1;
+  uint64 offset = 2;
+  // limit defaults to 50, at most 200.
+  uint64 limit = 3;
+}
+
+message QueryTokensResponse {
+  repeated TokenView tokens = 1 [(gogoproto.nullable) = false];
+  uint64 total = 2;
+}

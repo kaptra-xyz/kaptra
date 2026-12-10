@@ -1,0 +1,48 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go build ./...
+      - run: go test ./...
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Payments library unit tests
+        working-directory: payments/ts
+        run: npm ci && npm test
+      - name: Payments Python unit tests
+        working-directory: payments/python
+        run: python3 -m unittest discover -s tests
+      - name: Token review unit tests
+        working-directory: review
+        run: npm ci && npm test
+      - name: Agent SDK unit tests
+        working-directory: agents/ts
+        run: npm ci && npm test
+      - name: Game server unit tests
+        working-directory: games/server
+        run: npm ci && npm run build && npm test
+      - name: Unity package compiles (against Unity reference assemblies)
+        run: dotnet build games/unity/check
+      - name: Localnet smoke test
+        run: |
+          make install
+          export PATH=$PATH:$(go env GOPATH)/bin
+          ./scripts/localnet.sh start 4
+          sleep 5
+          ./scripts/demo.sh | tee demo.log
+          grep -q "rejected: validator operator is not on the allowlist" demo.log
+          grep -q "jailed=true" demo.log
+          node agents/ts/e2e/localnet.mjs
+          pip install --user uvicorn || true
+          ./scripts/x402-demo.sh
+          ./scripts/localnet.sh stop

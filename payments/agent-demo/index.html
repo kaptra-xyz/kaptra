@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ru" data-app="pay" class="kx-wait">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaptra: ИИ-агент платит сам</title>
+<meta name="description" content="Live demo on the Kaptra testnet: an AI agent gets HTTP 402, pays 0.01 KPTR from its owner's on-chain budget over x402 and receives the data. Public facilitator, MCP wallet, code to copy.">
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#3fb950; --warn:#d29922; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 1000px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 28px; margin: 0 0 6px; } h2 { font-size: 18px; margin: 36px 0 12px; }
+  .muted { color: var(--muted); }
+  button { padding:12px 22px; border:0; border-radius:8px; background:var(--accent); color:#04140a; font-weight:600; cursor:pointer; font:inherit; font-weight:600; }
+  button[disabled] { opacity:.6; cursor:wait; }
+  .tiles { display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap:12px; margin-top:18px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; min-width:0; }
+  .tile b { display:block; font-size:20px; margin-top:2px; font-variant-numeric: tabular-nums; overflow:hidden; text-overflow:ellipsis; }
+  .addr { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; word-break:break-all; color:var(--muted); }
+  ol.steps { list-style:none; padding:0; margin:18px 0 0; display:grid; gap:10px; }
+  ol.steps li { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 16px; display:grid; grid-template-columns: 34px 1fr auto; gap:10px; align-items:start; opacity:.45; transition:opacity .3s, border-color .3s; }
+  ol.steps li.on { opacity:1; border-color: var(--accent); }
+  ol.steps li.bad { opacity:1; border-color: var(--warn); }
+  ol.steps .n { width:28px; height:28px; border-radius:50%; border:1px solid var(--line); display:grid; place-items:center; font-weight:600; }
+  ol.steps li.on .n { background:var(--accent); color:#04140a; border-color:var(--accent); }
+  ol.steps .ms { color:var(--muted); font-size:13px; font-variant-numeric: tabular-nums; }
+  ol.steps .d { font-size:13px; color:var(--muted); word-break:break-all; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  th, td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); font-variant-numeric: tabular-nums; font-size:14px; }
+  th { color:var(--muted); font-weight:500; font-size:13px; }
+  .scroll { overflow-x:auto; border-radius:10px; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  pre { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; overflow:auto; margin:8px 0 0; }
+  .err { color: var(--warn); }
+  .short { max-width: 150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:inline-block; vertical-align:bottom; }
+  .grid2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap:16px; }
+  .grid2 > div { min-width:0; }
+  @media (max-width: 520px) { .grid2 { grid-template-columns: 1fr; } }
+  a { color: var(--accent); }
+</style>
+<link rel="icon" href="https://kaptra.xyz/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&display=swap">
+<link rel="stylesheet" href="../kaptra-theme.css">
+<script src="../kaptra-i18n.js" defer></script>
+<script src="agent-i18n.js" defer></script>
+<script src="../kaptra-ui.js" defer></script>
+</head>
+<body>
+<main>
+  <h1>ИИ-агент платит сам</h1>
+  <p class="muted">Живая демонстрация в тестовой сети Kaptra. Агент обращается к платному API, получает ответ HTTP 402 с ценой, сам подписывает платёж и получает данные. Денег у ключа агента нет: он тратит деньги владельца только в пределах бюджета, записанного в блокчейне.</p>
+
+  <div class="tiles">
+    <div class="tile"><span class="muted">Цена запроса</span><b id="i-price">—</b></div>
+    <div class="tile"><span class="muted">Бюджет агента в день</span><b id="i-daily">—</b></div>
+    <div class="tile"><span class="muted">Осталось сегодня</span><b id="i-left">—</b></div>
+    <div class="tile"><span class="muted">Лимит на один платёж</span><b id="i-per">—</b></div>
+  </div>
+  <div class="tiles">
+    <div class="tile"><span class="muted">Продавец (API)</span><div class="addr" id="i-seller">—</div></div>
+    <div class="tile"><span class="muted">Ключ агента</span><div class="addr" id="i-agent">—</div></div>
+    <div class="tile"><span class="muted">Владелец (чьи деньги)</span><div class="addr" id="i-owner">—</div></div>
+  </div>
+
+  <h2>Запуск</h2>
+  <button id="run">Запустить агента</button>
+  <span id="msg" class="muted" style="margin-left:12px"></span>
+  <ol class="steps" id="steps">
+    <li data-s="402"><span class="n">1</span><div><b>Запрос к API, ответ 402</b><div class="d" data-d>Сервер называет цену, адрес продавца и номер счёта.</div></div><span class="ms"></span></li>
+    <li data-s="signed"><span class="n">2</span><div><b>Агент подписал платёж</b><div class="d" data-d>Сообщение MsgAgentPayInvoice: деньги владельца, в пределах бюджета.</div></div><span class="ms"></span></li>
+    <li data-s="settled"><span class="n">3</span><div><b>Фасилитатор провёл платёж в сети</b><div class="d" data-d>Проверка, отправка транзакции, 1% комиссии уходит в казну сети.</div></div><span class="ms"></span></li>
+    <li data-s="data"><span class="n">4</span><div><b>Данные получены</b><div class="d" data-d>API отдаёт ответ после оплаты.</div></div><span class="ms"></span></li>
+  </ol>
+  <pre id="data" hidden></pre>
+
+  <h2>Последние оплаты демо-API</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Блок</th><th>Сумма</th><th>Агент</th><th>Транзакция</th></tr></thead>
+    <tbody id="recent"><tr><td colspan="4" class="muted">Загрузка…</td></tr></tbody>
+  </table></div>
+
+  <h2>Сделайте так же</h2>
+  <div class="grid2">
+    <div>
+      <b>Посмотреть ответ 402</b>
+      <pre>curl -i https://pay.kaptra.xyz/demo/api/report</pre>
+      <p class="muted">Публичный фасилитатор x402 тестовой сети: <code>https://pay.kaptra.xyz/facilitator</code> (<a href="../facilitator/supported">/supported</a>).</p>
+    </div>
+    <div>
+      <b>Продавец: брать оплату за свой API (Node)</b>
+<pre>npm i kaptra-pay
+import { kaptraPaywall } from "kaptra-pay/server";
+app.get("/answer", kaptraPaywall({
+  payTo: "kptr1…ваш адрес",
+  price: { kptr: "0.05" },
+  facilitator: "https://pay.kaptra.xyz/facilitator",
+}), handler);</pre>
+    </div>
+    <div>
+      <b>Агент: MCP-кошелёк для Claude и других клиентов</b>
+<pre>{ "mcpServers": { "kaptra": {
+  "command": "npx", "args": ["-y", "kaptra-agent"],
+  "env": {
+    "KAPTRA_RPC": "https://rpc.kaptra.xyz",
+    "KAPTRA_AGENT_MNEMONIC_FILE": "/путь/agent-words.txt"
+  } } } }</pre>
+      <p class="muted">Инструмент <code>kaptra_fetch_paid</code> сам оплачивает ответы 402. Бюджет агенту выдаёт владелец, пошагово: <a href="quickstart.md">инструкция</a>.</p>
+    </div>
+    <div>
+      <b>Python (ASGI)</b>
+<pre>pip install kaptra-pay
+from kaptra_pay import KaptraPaywall, Price
+app.add_middleware(KaptraPaywall, pay_to="kptr1…",
+  facilitator="https://pay.kaptra.xyz/facilitator",
+  routes={"/answer": Price.kptr("0.05")})</pre>
+    </div>
+  </div>
+  <p class="muted" style="margin-top:28px">Тестовая сеть: монеты KPTR здесь тестовые и ничего не стоят. Получить их можно в <a href="https://kaptra.xyz/faucet/">кране</a>.</p>
+</main>
+<script>
+(() => {
+  const API = location.origin + "/demo";
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const kptr = (u) => (Number(u) / 1e6).toLocaleString(undefined, { maximumFractionDigits: 6 }) + " KPTR";
+  const tx = (h) => `<a href="https://block.kaptra.xyz/tx/${esc(h)}" target="_blank" rel="noopener"><span class="short">${esc(h)}</span></a>`;
+  async function info() {
+    try {
+      const r = await fetch(API + "/info"); const i = await r.json();
+      $("i-price").textContent = i.price; $("i-seller").textContent = i.seller; $("i-agent").textContent = i.agent; $("i-owner").textContent = i.owner;
+      if (i.budget) { $("i-daily").textContent = i.budget.daily; $("i-left").textContent = i.budget.left_today; $("i-per").textContent = i.budget.per_payment; }
+      $("recent").innerHTML = (i.recent || []).length ? i.recent.map((p) =>
+        `<tr><td>${esc(p.height)}</td><td>${esc(/^\d+ukptr$/.test(p.amount) ? kptr(p.amount.replace("ukptr", "")) : p.amount)}</td><td><span class="short addr">${esc(p.agent || p.payer)}</span></td><td>${tx(p.tx)}</td></tr>`).join("")
+        : `<tr><td colspan="4" class="muted">Пока нет оплат.</td></tr>`;
+    } catch (e) { $("msg").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  }
+  $("run").onclick = async () => {
+    const b = $("run"); b.disabled = true; $("msg").textContent = "";
+    document.querySelectorAll("#steps li").forEach((li) => { li.className = ""; li.querySelector(".ms").textContent = ""; });
+    $("data").hidden = true;
+    try {
+      const r = await fetch(API + "/run", { method: "POST" }); const o = await r.json();
+      if (!o.ok) throw new Error(o.error || ("HTTP " + r.status));
+      for (const s of o.steps) {
+        const li = document.querySelector(`#steps li[data-s="${s.step}"]`); if (!li) continue;
+        await new Promise((ok) => setTimeout(ok, 350));
+        li.className = "on"; li.querySelector(".ms").textContent = s.ms + " ms";
+        const d = li.querySelector("[data-d]");
+        if (s.step === "402") d.innerHTML = `HTTP ${esc(s.status)} · ${esc(s.price)} · invoice <code>${esc(s.invoiceId)}</code>`;
+        if (s.step === "signed") d.innerHTML = `agent <span class="addr">${esc(s.agent)}</span> · owner <span class="addr">${esc(s.owner)}</span>`;
+        if (s.step === "settled") d.innerHTML = `tx ${tx(s.tx)}`;
+      }
+      $("data").textContent = JSON.stringify(o.data, null, 2); $("data").hidden = false;
+      info();
+    } catch (e) {
+      const first = document.querySelector("#steps li:not(.on)"); if (first) first.className = "bad";
+      $("msg").innerHTML = `<span class="err">${esc(e.message)}</span>`;
+    } finally { b.disabled = false; }
+  };
+  info();
+})();
+</script>
+</body>
+</html>

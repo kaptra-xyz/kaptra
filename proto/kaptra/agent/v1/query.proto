@@ -1,0 +1,49 @@
+syntax = "proto3";
+package kaptra.agent.v1;
+
+import "amino/amino.proto";
+import "cosmos/base/v1beta1/coin.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "kaptra/agent/v1/agent.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/agent/types";
+
+// Query defines the agent Query service.
+service Query {
+  // Grant returns one grant and what the agent may still spend today.
+  rpc Grant(QueryGrantRequest) returns (QueryGrantResponse);
+  // GrantsByOwner lists the agents of an owner.
+  rpc GrantsByOwner(QueryGrantsByOwnerRequest) returns (QueryGrantsResponse);
+  // GrantsByAgent lists the owners an agent key may spend for.
+  rpc GrantsByAgent(QueryGrantsByAgentRequest) returns (QueryGrantsResponse);
+}
+
+message QueryGrantRequest {
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string agent = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+message QueryGrantResponse {
+  Grant grant = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  repeated cosmos.base.v1beta1.Coin spent_today = 2 [
+    (gogoproto.nullable) = false,
+    (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins"
+  ];
+  repeated cosmos.base.v1beta1.Coin remaining_today = 3 [
+    (gogoproto.nullable) = false,
+    (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins"
+  ];
+}
+
+message QueryGrantsByOwnerRequest {
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+message QueryGrantsByAgentRequest {
+  string agent = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+message QueryGrantsResponse {
+  repeated Grant grants = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}

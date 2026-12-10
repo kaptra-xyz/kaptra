@@ -1,0 +1,177 @@
+<!--meta {
+ "title": "Cómo ser validador de Kaptra: nodo, licencia, recompensas",
+ "description": "Guía paso a paso: requisitos del servidor, instalar kaptrad, unirse a la testnet, obtener la licencia de validador, create-validator, recompensas y penalizaciones. Kaptra no tiene minería: es proof of stake con lista de permitidos.",
+ "crumb": "Validadores",
+ "schema_type": "HowTo",
+ "howto_steps": [
+  ["Preparar un servidor", "Al menos 4 núcleos, 16 GB de RAM, NVMe de 500 GB, Ubuntu 22.04 o 24.04, puerto 26656 abierto.", "server"],
+  ["Instalar kaptrad", "Instalar Go 1.25 y compilar kaptrad desde el código con make install.", "install"],
+  ["Unirse a la red", "kaptrad init, descargar el génesis, configurar peers y precio mínimo del gas, arrancar con systemd y esperar la sincronización.", "join"],
+  ["Crear la clave de operador", "kaptrad keys add operator, guardar la mnemónica y priv_validator_key.json, fondear la dirección.", "keys"],
+  ["Obtener la licencia", "Enviar la solicitud; el consejo o una votación añade la dirección a la lista con allow-validator.", "licence"],
+  ["Crear el validador", "Enviar la transacción staking create-validator con un archivo validator.json.", "create"]
+ ]
+} -->
+<header class="band page-head">
+  <div class="wrap">
+    <p class="crumbs"><a href="{{href:index}}">Kaptra</a> / Validadores</p>
+    <h1>Cómo ser validador de Kaptra</h1>
+    <p class="lead">En Kaptra no hay minería. Los bloques los firman validadores: servidores que guardan una copia de la cadena, comprueban transacciones y reciben recompensas por ello. Para ser uno necesitas un nodo, un stake en KPTR y una licencia.</p>
+  </div>
+</header>
+
+<section class="band">
+  <div class="wrap doc">
+    <aside class="toc" style="--c:var(--cyan)">
+      <b>En esta página</b>
+      <ol>
+        <li><a href="#how">En lugar de minería</a></li>
+        <li><a href="#server">Servidor</a></li>
+        <li><a href="#install">Instalar kaptrad</a></li>
+        <li><a href="#join">Unirse a la red</a></li>
+        <li><a href="#keys">Claves</a></li>
+        <li><a href="#licence">Licencia</a></li>
+        <li><a href="#create">Crear el validador</a></li>
+        <li><a href="#rewards">Recompensas</a></li>
+        <li><a href="#slashing">Penalizaciones</a></li>
+        <li><a href="#ops">Operación</a></li>
+      </ol>
+    </aside>
+    <article>
+      <h2 id="how">En lugar de minería: proof of stake con licencia</h2>
+      <p>En Bitcoin los mineros encuentran bloques compitiendo con su hardware. Kaptra funciona de otra manera: la red usa proof of stake (motor CometBFT) y los validadores firman cada bloque en proporción a los KPTR que tienen en stake.</p>
+      <p>A diferencia de una cadena Cosmos típica, no cualquiera puede ser validador: solo las direcciones de una lista de permitidos. La lista vive en la propia cadena (módulo <code>x/permissions</code>) y la gestiona un consejo o la gobernanza. Así se evitan operadores anónimos y la concentración de poder, y los usuarios saben quién firma sus pagos.</p>
+      <div class="callout" style="--c:var(--cyan)"><p><b>Cualquier poseedor de KPTR también puede ganar</b> sin tener servidor: delega tokens a un validador en Keplr o Leap y recibe parte de las recompensas, menos la comisión del validador.</p></div>
+
+      <h2 id="server">1. Servidor</h2>
+      <div class="scroll"><table>
+        <thead><tr><th></th><th>Mínimo</th><th>Recomendado</th></tr></thead>
+        <tbody>
+          <tr><td>CPU</td><td>4 núcleos</td><td>8 núcleos</td></tr>
+          <tr><td>Memoria</td><td>16 GB</td><td>32 GB</td></tr>
+          <tr><td>Disco</td><td>NVMe 500 GB</td><td>NVMe 1 TB</td></tr>
+          <tr><td>Red</td><td>100 Mbit/s</td><td>1 Gbit/s</td></tr>
+          <tr><td>Sistema</td><td>Ubuntu 22.04</td><td>Ubuntu 24.04</td></tr>
+        </tbody>
+      </table></div>
+      <p>Usa una máquina dedicada o un VPS que funcione 24/7. Abre el puerto de entrada <code>26656</code> (conexión entre nodos). Los puertos <code>26657</code> (RPC), <code>1317</code> (REST) y <code>9090</code> (gRPC) no necesitan ser públicos.</p>
+<pre><code>sudo apt update && sudo apt install -y build-essential git jq curl ufw
+sudo ufw allow 22/tcp && sudo ufw allow 26656/tcp && sudo ufw enable</code></pre>
+
+      <h2 id="install">2. Instalar kaptrad</h2>
+      <p>kaptrad es un único programa: el nodo y la línea de comandos. Compílalo desde el código fuente.</p>
+<pre><code># Go 1.25 o posterior
+curl -LO https://go.dev/dl/go1.25.5.linux-amd64.tar.gz
+sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go1.25.5.linux-amd64.tar.gz
+echo 'export PATH=$PATH:/usr/local/go/bin:$HOME/go/bin' >> ~/.profile && source ~/.profile
+
+git clone {{s.repo}}.git
+cd kaptra && make install
+kaptrad version</code></pre>
+
+      <h2 id="join">3. Unirse a la red</h2>
+<pre><code>MONIKER="my-validator"          # nombre de tu validador
+kaptrad init "$MONIKER" --chain-id {{s.chain_id}}
+
+# génesis de la red
+curl -s {{s.genesis_url}} | jq '.result.genesis' > ~/.kaptra/config/genesis.json
+
+# peers y precio mínimo del gas
+sed -i 's/^persistent_peers = .*/persistent_peers = "{{s.peers_or}}"/' ~/.kaptra/config/config.toml
+sed -i 's/^minimum-gas-prices = .*/minimum-gas-prices = "{{s.gas_price_low}}{{s.denom}}"/' ~/.kaptra/config/app.toml</code></pre>
+      <p>La lista actual de peers (<code>persistent_peers</code>) está publicada en la <a href="{{href:network}}#params">página de la red</a>.</p>
+      <p>Ejecuta el nodo como servicio para que se reinicie solo:</p>
+<pre><code>sudo tee /etc/systemd/system/kaptrad.service &gt; /dev/null &lt;&lt;EOF
+[Unit]
+Description=Kaptra node
+After=network-online.target
+
+[Service]
+User=$USER
+ExecStart=$(which kaptrad) start
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl daemon-reload && sudo systemctl enable --now kaptrad
+journalctl -u kaptrad -f</code></pre>
+      <p>Espera a que el nodo se ponga al día: el comando siguiente debe mostrar <code>false</code>.</p>
+<pre><code>kaptrad status | jq .sync_info.catching_up</code></pre>
+
+      <h2 id="keys">4. Claves</h2>
+      <p>Un validador tiene dos claves y ambas deben protegerse:</p>
+      <ul>
+        <li><b>Clave de operador</b> (dirección <code>{{s.bech32_prefix}}1…</code>): firma la solicitud, la creación del validador y la retirada de recompensas.</li>
+        <li><b>Clave de consenso</b> (<code>~/.kaptra/config/priv_validator_key.json</code>): con ella el nodo firma bloques. Usarla en dos servidores a la vez es doble firma y expulsa al validador para siempre.</li>
+      </ul>
+<pre><code>kaptrad keys add operator --keyring-backend file
+kaptrad keys show operator -a --keyring-backend file   # tu dirección {{s.bech32_prefix}}1…</code></pre>
+      <p>Escribe la mnemónica en papel y guarda una copia cifrada de <code>priv_validator_key.json</code>. Fondea la dirección de operador: en la testnet con el <a href="{{href:network}}#faucet">faucet</a>; para un stake mayor, escribe al consejo.</p>
+
+      <h2 id="licence">5. Licencia</h2>
+      <p>Sin licencia, la red rechaza create-validator con un error. Para obtenerla, envía una solicitud: dirección de operador <code>{{s.bech32_prefix}}1…</code>, nombre del validador, la empresa o persona detrás, país, web y contacto, descripción del servidor y de cómo proteges las claves. Ahora mismo {{apply}}.</p>
+      <p>El consejo revisa la solicitud y añade la dirección a la lista con una transacción pública:</p>
+<pre><code># lo hace el consejo, no tú
+kaptrad tx permissions allow-validator kptr1… "Empresa, licencia n.º 7" --from council</code></pre>
+      <p>Comprueba que la licencia está concedida:</p>
+<pre><code>kaptrad query permissions is-allowed $(kaptrad keys show operator -a --keyring-backend file)
+kaptrad query permissions allowed-validators</code></pre>
+      <p>Los poseedores de KPTR también pueden cambiar la lista mediante votación con <code>kaptrad tx gov submit-proposal</code>.</p>
+
+      <h2 id="create">6. Crear el validador</h2>
+      <p>Con el nodo sincronizado y la licencia concedida, describe el validador en un archivo y envía la transacción:</p>
+<pre><code>cat &gt; validator.json &lt;&lt;EOF
+{
+  "pubkey": $(kaptrad comet show-validator),
+  "amount": "1000000000{{s.denom}}",
+  "moniker": "$MONIKER",
+  "website": "https://example.com",
+  "details": "Kaptra validator in Frankfurt",
+  "commission-rate": "0.10",
+  "commission-max-rate": "0.20",
+  "commission-max-change-rate": "0.01",
+  "min-self-delegation": "1"
+}
+EOF
+
+kaptrad tx staking create-validator validator.json \
+  --from operator --keyring-backend file --chain-id {{s.chain_id}} \
+  --gas auto --gas-adjustment 1.5 --gas-prices {{s.gas_price_low}}{{s.denom}}</code></pre>
+      <p><code>amount</code> es tu propio stake (aquí 1.000 KPTR). Una comisión del 10% es la parte de las recompensas de los delegadores que se queda el validador. Comprueba el resultado en el <a href="{{s.explorer_url}}">explorador</a> o con:</p>
+<pre><code>kaptrad query staking validator $(kaptrad keys show operator --bech val -a --keyring-backend file)</code></pre>
+
+      <h2 id="rewards">7. Recompensas</h2>
+      <ul>
+        <li><b>De la reserva.</b> 500 millones de KPTR están en el módulo <code>x/emission</code> y se pagan en cada bloque: 100 millones en los 2 primeros años y luego un 20% menos cada 2 años.</li>
+        <li><b>Comisiones.</b> La mitad de cada comisión se quema; la otra mitad va a validadores y delegadores.</li>
+        <li><b>Comisión del validador.</b> El validador se queda su porcentaje (<code>commission-rate</code>) de las recompensas de los delegadores.</li>
+      </ul>
+      <p>Las recompensas se reparten en proporción al stake. Para retirarlas:</p>
+<pre><code>kaptrad tx distribution withdraw-rewards $(kaptrad keys show operator --bech val -a --keyring-backend file) \
+  --commission --from operator --keyring-backend file --gas auto --gas-adjustment 1.5 --gas-prices {{s.gas_price_low}}{{s.denom}}</code></pre>
+
+      <h2 id="slashing">8. Penalizaciones y revocación</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Qué pasó</th><th>Qué hace la red</th></tr></thead>
+        <tbody>
+          <tr><td>El nodo perdió más de la mitad de los últimos 100 bloques</td><td>penalización del 1% del stake y desactivación 10 minutos; vuelve con <code>kaptrad tx slashing unjail</code></td></tr>
+          <tr><td>Doble firma (clave de consenso en dos servidores)</td><td>penalización del 5% y expulsión para siempre</td></tr>
+          <tr><td>El consejo revocó la licencia</td><td>desactivación en el mismo bloque; unjail no es posible</td></tr>
+        </tbody>
+      </table></div>
+      <p>Son los valores estándar de Cosmos SDK en la testnet; la gobernanza confirmará los de la mainnet.</p>
+
+      <h2 id="ops">9. Operación</h2>
+      <ul>
+        <li>Vigila la altura de bloque y las firmas perdidas: activa las métricas de Prometheus en <code>config.toml</code> (<code>prometheus = true</code>, puerto 26660).</li>
+        <li>En la mainnet guarda la clave de consenso en TMKMS o un HSM y protege el validador con nodos sentry.</li>
+        <li>Las actualizaciones de la red pasan por gobernanza (módulo upgrade): el nodo se detiene a la altura acordada, instalas el nuevo kaptrad y lo arrancas.</li>
+        <li>Para mantenimiento, no superes 50 bloques perdidos o mueve la clave a una máquina de reserva tras apagar la principal.</li>
+      </ul>
+      <div class="callout" style="--c:var(--accent)"><p>La testnet de Kaptra ya funciona con un validador del equipo; los primeros validadores externos entran en el T2 de 2027. Ya puedes preparar un servidor y completar los pasos 1–4.</p></div>
+    </article>
+  </div>
+</section>

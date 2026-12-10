@@ -1,0 +1,1 @@
+../shared/kaptra-i18n.js

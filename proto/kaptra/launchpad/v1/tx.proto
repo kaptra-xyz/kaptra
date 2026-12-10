@@ -1,0 +1,94 @@
+syntax = "proto3";
+package kaptra.launchpad.v1;
+
+import "amino/amino.proto";
+import "cosmos/msg/v1/msg.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "kaptra/launchpad/v1/launchpad.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/launchpad/types";
+
+service Msg {
+  option (cosmos.msg.v1.service) = true;
+
+  // Launch creates a token with a fixed supply that is sold on a bonding
+  // curve. Nobody, the creator included, can mint more or change it later.
+  rpc Launch(MsgLaunch) returns (MsgLaunchResponse);
+  // Buy tokens from the curve for the quote currency.
+  rpc Buy(MsgBuy) returns (MsgBuyResponse);
+  // Sell tokens back to the curve.
+  rpc Sell(MsgSell) returns (MsgSellResponse);
+  rpc UpdateParams(MsgUpdateParams) returns (MsgUpdateParamsResponse);
+}
+
+message MsgLaunch {
+  option (cosmos.msg.v1.signer) = "creator";
+  option (amino.name) = "kaptra/launchpad/MsgLaunch";
+
+  string creator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string subdenom = 2;
+  string name = 3;
+  string symbol = 4;
+  string description = 5;
+  string uri = 6;
+  string quote_denom = 7;
+  // initial_buy (quote units, optional) is spent by the creator in the same tx.
+  string initial_buy = 8 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // total_supply in base units (6 decimals); empty or 0 = the default from
+  // params (1,000,000,000 tokens). Bounds: 1,000 to 1,000,000,000,000 tokens.
+  string total_supply = 9 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false];
+  // creator_share: part of total_supply sent to the creator at launch,
+  // 0 to 0.2. The rest is split between the curve and the exchange pool
+  // in the usual proportions.
+  string creator_share = 10 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false];
+}
+
+message MsgLaunchResponse {
+  string denom = 1;
+  string tokens_bought = 2 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // creator_tokens: tokens sent to the creator as their share
+  string creator_tokens = 3 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false];
+}
+
+message MsgBuy {
+  option (cosmos.msg.v1.signer) = "buyer";
+  option (amino.name) = "kaptra/launchpad/MsgBuy";
+
+  string buyer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string denom = 2;
+  // quote_amount to spend, fee included. Unspent quote is refunded when the
+  // curve sells out.
+  string quote_amount = 3 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string min_tokens_out = 4 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message MsgBuyResponse {
+  string tokens_out = 1 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string quote_spent = 2 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  bool graduated = 3;
+}
+
+message MsgSell {
+  option (cosmos.msg.v1.signer) = "seller";
+  option (amino.name) = "kaptra/launchpad/MsgSell";
+
+  string seller = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string denom = 2;
+  string token_amount = 3 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string min_quote_out = 4 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message MsgSellResponse {
+  string quote_out = 1 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message MsgUpdateParams {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "kaptra/launchpad/MsgUpdateParams";
+
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  Params params = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message MsgUpdateParamsResponse {}

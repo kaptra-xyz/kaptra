@@ -1,0 +1,65 @@
+syntax = "proto3";
+package kaptra.gateway.v1;
+
+import "amino/amino.proto";
+import "gogoproto/gogo.proto";
+import "google/api/annotations.proto";
+import "kaptra/gateway/v1/gateway.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/gateway/types";
+
+service Query {
+  rpc Params(QueryParamsRequest) returns (QueryParamsResponse) {
+    option (google.api.http).get = "/kaptra/gateway/v1/params";
+  }
+  // Deposit returns the receipt of a source transaction, or NotFound.
+  rpc Deposit(QueryDepositRequest) returns (QueryDepositResponse) {
+    option (google.api.http).get = "/kaptra/gateway/v1/deposit";
+  }
+  rpc Withdrawal(QueryWithdrawalRequest) returns (QueryWithdrawalResponse) {
+    option (google.api.http).get = "/kaptra/gateway/v1/withdrawal/{id}";
+  }
+  // Withdrawals lists withdrawals, oldest first; status filters (0 = all).
+  rpc Withdrawals(QueryWithdrawalsRequest) returns (QueryWithdrawalsResponse) {
+    option (google.api.http).get = "/kaptra/gateway/v1/withdrawals";
+  }
+  rpc Stats(QueryStatsRequest) returns (QueryStatsResponse) {
+    option (google.api.http).get = "/kaptra/gateway/v1/stats";
+  }
+}
+
+message QueryParamsRequest {}
+message QueryParamsResponse {
+  Params params = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryDepositRequest {
+  string chain = 1;
+  string source_tx = 2;
+}
+message QueryDepositResponse {
+  Deposit deposit = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryWithdrawalRequest {
+  uint64 id = 1;
+}
+message QueryWithdrawalResponse {
+  Withdrawal withdrawal = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryWithdrawalsRequest {
+  WithdrawalStatus status = 1;
+  string sender = 2;
+  uint64 after_id = 3;
+  uint32 limit = 4;
+}
+message QueryWithdrawalsResponse {
+  repeated Withdrawal withdrawals = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryStatsRequest {}
+message QueryStatsResponse {
+  Stats stats = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string denom = 2;
+}

@@ -1,0 +1,111 @@
+syntax = "proto3";
+package kaptra.orderbook.v1;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/orderbook/types";
+
+// Params defines the parameters of the order book.
+message Params {
+  option (amino.name) = "kaptra/x/orderbook/Params";
+
+  // taker_fee is the share of what a taker receives that goes to stakers
+  // (fee collector). Makers pay nothing. 0.001 = 0.1%.
+  string taker_fee = 1 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // quote_denoms are the denoms prices are quoted in, strongest first. A market
+  // base/quote needs quote in this list; when both sides are listed, the one
+  // that comes first is the quote (so KPTR/USDC, never USDC/KPTR).
+  repeated string quote_denoms = 2;
+  // min_notional is the smallest order value in base units of the quote denom.
+  string min_notional = 3 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // max_open_orders is the most resting orders one account may have.
+  uint32 max_open_orders = 4;
+  // max_fills is the most maker orders one incoming order may fill (gas bound).
+  uint32 max_fills = 5;
+}
+
+enum Side {
+  option (gogoproto.goproto_enum_prefix) = false;
+  SIDE_UNSPECIFIED = 0;
+  // BUY spends quote to receive base.
+  SIDE_BUY = 1;
+  // SELL spends base to receive quote.
+  SIDE_SELL = 2;
+}
+
+enum TimeInForce {
+  option (gogoproto.goproto_enum_prefix) = false;
+  // GTC: what is not filled at once rests in the book until cancelled.
+  TIME_IN_FORCE_GTC = 0;
+  // IOC: what is not filled at once is returned (market orders use it).
+  TIME_IN_FORCE_IOC = 1;
+  // POST_ONLY: rejected if it would trade at once; it only adds liquidity.
+  TIME_IN_FORCE_POST_ONLY = 2;
+}
+
+// Order is a resting limit order. The module account holds its escrow.
+message Order {
+  uint64 id = 1;
+  string owner = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string base_denom = 3;
+  string quote_denom = 4;
+  Side side = 5;
+  // price is quote base units per one base unit.
+  string price = 6 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // quantity is the original size in base units.
+  string quantity = 7 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // remaining is the unfilled size in base units.
+  string remaining = 8 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // escrow is what is still locked: base for a sell, quote for a buy.
+  string escrow = 9 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  int64 created_height = 10;
+  int64 created_time = 11;
+}
+
+// Market is created by its first order and keeps the last trade.
+message Market {
+  string base_denom = 1;
+  string quote_denom = 2;
+  string last_price = 3 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  int64 last_height = 4;
+  // volume_base and volume_quote add up every trade since the market opened.
+  string volume_base = 5 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string volume_quote = 6 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  uint64 trades = 7;
+}
+
+// GenesisState defines the order book's genesis state.
+// StopOrder waits off the book until the market's last trade price reaches
+// trigger_price (at or below it for a sell, at or above it for a buy). Then it
+// becomes an order at limit_price with its time in force. Its escrow is held
+// like a resting order's from placement.
+message StopOrder {
+  uint64 id = 1;
+  string owner = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string base_denom = 3;
+  string quote_denom = 4;
+  Side side = 5;
+  string trigger_price = 6 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string limit_price = 7 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string quantity = 8 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string escrow = 9 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  TimeInForce time_in_force = 10;
+  int64 created_height = 11;
+  int64 created_time = 12;
+}
+
+message GenesisState {
+  Params params = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  repeated Order orders = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  repeated Market markets = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  uint64 next_order_id = 4;
+  repeated StopOrder stop_orders = 5 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  uint64 next_stop_id = 6;
+}

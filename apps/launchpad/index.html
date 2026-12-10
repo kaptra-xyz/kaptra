@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="ru" data-app="launch" class="kx-wait">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaptra Launchpad</title>
+<style>
+  :root {
+    --bg: #0b0f14; --panel: #141a22; --line: #26303c; --text: #e8eef5; --muted: #8a96a3;
+    --accent: #36d399; --accent2: #4f8cff; --bad: #f85149; --warn: #d29922; --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; cursor: pointer; }
+  header h1 span { color: var(--accent); }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 24px 60px; }
+  button { padding: 10px 16px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #062014; font: inherit; font-weight: 600; cursor: pointer; }
+  button.secondary { background: none; color: var(--text); border-color: var(--line); font-weight: 400; }
+  button.sell { background: var(--bad); border-color: var(--bad); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+  .bar .grow { flex: 1; }
+  .tabs button { background: none; color: var(--muted); border-color: var(--line); font-weight: 400; }
+  .tabs button.active { color: var(--text); border-color: var(--accent); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 18px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+  .stat b { display: block; font-size: 18px; }
+  .stat span { color: var(--muted); font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; cursor: pointer; transition: border-color .15s; }
+  .card:hover { border-color: var(--accent); }
+  .head { display: flex; gap: 12px; align-items: center; }
+  .logo { width: 48px; height: 48px; border-radius: 10px; background: var(--line); display: grid; place-items: center; font-weight: 700; flex: none; overflow: hidden; }
+  .logo img { width: 100%; height: 100%; object-fit: cover; }
+  .head h3 { margin: 0; font-size: 16px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .progress { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 10px 0 4px; }
+  .progress div { height: 100%; background: linear-gradient(90deg, var(--accent2), var(--accent)); }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--accent); color: var(--accent); }
+  .badge.blue { border-color: var(--accent2); color: var(--accent2); }
+  .badge.ok { border-color: #2ea043; color: #7ee787; } .badge.warn { border-color: #d29922; color: #e3b341; } .badge.bad { border-color: #f85149; color: #ffa198; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; margin-bottom: 14px; }
+  .detail { display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  input, textarea, select { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
+  textarea { min-height: 70px; resize: vertical; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+  .seg button { background: none; color: var(--muted); border-color: var(--line); }
+  .seg button.on.buy { background: var(--accent); color: #062014; border-color: var(--accent); }
+  .seg button.on.sell { background: var(--bad); color: #fff; border-color: var(--bad); }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 10px 0 0; font-size: 14px; }
+  dt { color: var(--muted); } dd { margin: 0; text-align: right; word-break: break-all; }
+  .msg { padding: 10px 12px; border-radius: 8px; margin-top: 10px; font-size: 14px; }
+  .msg.error { background: #f8514922; color: #ffa198; }
+  .msg.success { background: #36d39922; color: #8ff0c3; }
+  .msg.info { background: #4f8cff22; color: #a5c4ff; }
+  svg text { fill: var(--muted); font-size: 11px; }
+  footer { max-width: 1100px; margin: 0 auto; padding: 0 24px 30px; color: var(--muted); font-size: 12px; }
+  a { color: var(--accent2); }
+  @media (max-width: 800px) { .detail, .row { grid-template-columns: 1fr; } }
+</style>
+<link rel="icon" href="https://kaptra.xyz/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&display=swap">
+<link rel="stylesheet" href="kaptra-theme.css">
+<script src="kaptra-i18n.js" defer></script>
+<script src="kaptra-ui.js" defer></script>
+</head>
+<body>
+<header>
+  <h1 id="home">Kaptra <span>Launchpad</span></h1>
+  <div class="bar" style="margin:0">
+    <button class="secondary" id="newBtn">+ Запустить токен</button>
+    <button id="connect">Подключить Keplr</button>
+  </div>
+</header>
+<main>
+  <section id="feed">
+    <div class="stats" id="stats"></div>
+    <div class="bar">
+      <div class="tabs bar" style="margin:0">
+        <button data-s="active" class="active">Новые</button>
+        <button data-s="graduated">На бирже</button>
+        <button data-s="">Все</button>
+      </div>
+      <label class="small muted" style="display:flex;gap:6px;align-items:center;margin:0;white-space:nowrap"><input type="checkbox" id="showUnverified" style="width:auto"> непроверенные</label>
+      <div class="grow"></div>
+      <input id="search" placeholder="Поиск по тикеру или названию" style="max-width:280px">
+    </div>
+    <div class="grid" id="list"><div class="muted">Загрузка…</div></div>
+  </section>
+
+  <section id="create" hidden>
+    <div class="panel" style="max-width:640px;margin:0 auto">
+      <h2 style="margin-top:0">Запустить токен</h2>
+      <p class="muted small">Сколько монет выпустить, решаете вы: от 1 000 до 1 000 000 000 000. Подходит и для мем-токена, и для игровой валюты. Выпустить больше потом не сможет никто, даже вы. До 20% выпуска можно оставить себе, например на награды игрокам: эта доля придёт вам, когда кривая распродана и токен вышел на биржу, поэтому продать её в кривую раньше покупателей нельзя. Из остального 79,31% продаются по кривой: чем больше куплено, тем выше цена. Когда кривая распродана, токен вместе с собранной суммой автоматически переходит в пул на бирже Kaptra, и эту ликвидность нельзя забрать.</p>
+      <div class="row">
+        <div><label for="cName">Название</label><input id="cName" maxlength="64" placeholder="Doggo"></div>
+        <div><label for="cSymbol">Тикер</label><input id="cSymbol" maxlength="12" placeholder="DOGGO" style="text-transform:uppercase"></div>
+      </div>
+      <label for="cDesc">Описание проекта</label><textarea id="cDesc" maxlength="512" placeholder="Что за проект и для чего токен"></textarea>
+      <div class="row">
+        <div><label for="cUri">Сайт проекта</label><input id="cUri" maxlength="256" placeholder="https://…"></div>
+        <div><label for="cLogo">Логотип</label><input id="cLogo" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></div>
+      </div>
+      <label for="cContact">Как с вами связаться (необязательно)</label><input id="cContact" maxlength="200" placeholder="e-mail, Telegram или Discord">
+      <div class="row">
+        <div><label for="cSupply">Сколько монет выпустить</label><input id="cSupply" inputmode="numeric" value="1 000 000 000">
+          <div class="muted small">От 1 000 до 1 000 000 000 000</div></div>
+        <div><label for="cShare">Оставить себе, %</label><input id="cShare" inputmode="decimal" value="0">
+          <div class="muted small">От 0 до 20%, придут на ваш адрес, когда токен выйдет на биржу</div></div>
+      </div>
+      <div id="cSplit" class="muted small"></div>
+      <div class="row">
+        <div><label for="cQuote">Валюта</label><select id="cQuote"></select></div>
+        <div><label for="cBuy">Купить сразу (необязательно)</label><input id="cBuy" inputmode="decimal" placeholder="0">
+          <div class="muted small">Первая покупка в той же транзакции, раньше всех</div></div>
+      </div>
+      <div id="cFee" class="muted small" style="margin-top:12px"></div>
+      <div id="cReview"></div>
+      <div class="bar" style="justify-content:flex-end;margin-top:14px">
+        <button class="secondary" id="cCancel">Отмена</button><button class="secondary" id="cApply">Отправить на проверку</button><button id="cGo" disabled>Запустить</button>
+      </div>
+      <div id="cMsg"></div>
+    </div>
+  </section>
+
+  <section id="token" hidden></section>
+</main>
+<footer>
+  <p><b>Защита покупателей от администратора токена: доля создателя приходит ему только после выхода токена на биржу, поэтому забрать деньги покупателей из кривой он не может; ликвидность пула забрать и токен допечатать нельзя.</b></p>
+  Мем-токены очень рискованны: их цена может упасть до нуля. Покупайте только то, что готовы потерять.
+  Комиссии лаунчпада направляются в казну проекта и на выкуп KPTR на бирже с последующим сжиганием; доли задаются голосованием сети. Это описание механизма, а не обещание доходности или роста цены.
+</footer>
+
+<script type="module">
+import { Client, LaunchpadMsgs, sendTx, toBase, fromBase, fromB64, curveBuy, curveSell, curveState } from '../token-factory/kaptra-tx.js';
+import { ReviewApi, DEFAULT_REVIEW, stateOf, badge, reviewedLogo, statusBox, logoData, madeByBadge } from './kaptra-review.js';
+
+// ---------------------------------------------------------------- config
+const DEFAULTS = { chainId: 'kaptra-local-1', chainName: 'Kaptra Local', rest: 'http://localhost:1317', rpc: 'http://localhost:26657', dex: 'http://localhost:8081', review: DEFAULT_REVIEW };
+const qs = new URLSearchParams(location.search);
+const cfg = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('kaptra-tf-cfg') || '{}') };
+// node and service addresses from the link only on a developer's own computer: on the
+// real site a link like ?api=https://evil… would show a fake market and have people
+// sign real trades against it
+if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) for (const k of Object.keys(DEFAULTS)) if (qs.get(k)) cfg[k] = qs.get(k);
+const client = new Client(cfg.rest);
+const chain = { chainId: cfg.chainId, feeDenom: 'ukptr', gasPrice: 0.005 };
+let params = null, wallet = null, status = 'active', all = [];
+const review = new ReviewApi(cfg.review);
+let listed = null; // verified and blocked tokens on Kaptra's sites
+const SLIPPAGE = 2n; // percent
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const show = (el, html, kind = 'info') => { el.innerHTML = html ? `<div class="msg ${kind}">${html}</div>` : ''; };
+const quoteOf = (denom) => params?.quotes?.find((q) => q.denom === denom) || { symbol: denom, decimals: 6 };
+const money = (v, digits = 0) => Number(v).toLocaleString(document.documentElement.lang, { maximumFractionDigits: digits });
+const priceFmt = (v) => { const n = Number(v); return n === 0 ? '0' : n < 0.0001 ? n.toExponential(3) : n.toLocaleString(document.documentElement.lang, { maximumSignificantDigits: 5 }); };
+const friendly = (m) => /Failed to fetch/.test(m) ? `Узел ${cfg.rest} недоступен (или не разрешён CORS).`
+  : /Request rejected/.test(m) ? 'Вы отклонили транзакцию в Keplr.' : /insufficient funds/.test(m) ? 'Недостаточно средств. ' + m : m;
+
+// ---------------------------------------------------------------- views
+function go(view, denom) {
+  $('feed').hidden = view !== 'feed'; $('create').hidden = view !== 'create'; $('token').hidden = view !== 'token';
+  if (view === 'feed') { history.replaceState(null, '', location.pathname); loadFeed(); }
+  if (view === 'token') openToken(denom);
+}
+$('home').onclick = () => go('feed');
+$('newBtn').onclick = () => { go('create'); refreshReview(); };
+$('cCancel').onclick = () => go('feed');
+document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x === b));
+  status = b.dataset.s; loadFeed();
+});
+$('search').oninput = renderList;
+$('showUnverified').onchange = renderList;
+
+// ---------------------------------------------------------------- keplr
+async function connect() {
+  if (!window.keplr) { alert('Установите расширение Keplr (keplr.app) и обновите страницу.'); return; }
+  const cur = { coinDenom: 'KPTR', coinMinimalDenom: 'ukptr', coinDecimals: 6 };
+  const p = 'kptr';
+  await window.keplr.experimentalSuggestChain({
+    chainId: cfg.chainId, chainName: cfg.chainName, rpc: cfg.rpc, rest: cfg.rest, bip44: { coinType: 118 },
+    bech32Config: { bech32PrefixAccAddr: p, bech32PrefixAccPub: p + 'pub', bech32PrefixValAddr: p + 'valoper', bech32PrefixValPub: p + 'valoperpub', bech32PrefixConsAddr: p + 'valcons', bech32PrefixConsPub: p + 'valconspub' },
+    currencies: [cur, ...(params?.quotes || []).map((q) => ({ coinDenom: q.symbol, coinMinimalDenom: q.denom, coinDecimals: q.decimals }))],
+    feeCurrencies: [{ ...cur, gasPriceStep: { low: 0.0025, average: 0.005, high: 0.01 } }], stakeCurrency: cur,
+  });
+  await window.keplr.enable(cfg.chainId);
+  const key = await window.keplr.getKey(cfg.chainId);
+  wallet = {
+    address: key.bech32Address, pubKey: key.pubKey,
+    async signDirect(doc) {
+      const r = await window.keplr.signDirect(cfg.chainId, key.bech32Address, { bodyBytes: doc.bodyBytes, authInfoBytes: doc.authInfoBytes, chainId: doc.chainId, accountNumber: BigInt(doc.accountNumber) });
+      return { bodyBytes: r.signed.bodyBytes, authInfoBytes: r.signed.authInfoBytes, signature: fromB64(r.signature.signature) };
+    },
+  };
+  $('connect').className = 'secondary';
+  showAddress(key.bech32Address);
+  if (!$('create').hidden) refreshReview();
+}
+// connected: the button shows the short address and copies the full one (apps/shared/kaptra-ui.js)
+function showAddress(a) {
+  if (window.KaptraUI) return window.KaptraUI.wallet($('connect'), a);
+  $('connect').textContent = a.slice(0, 10) + '…' + a.slice(-6);
+}
+$('connect').onclick = () => connect().catch((e) => alert(friendly(e.message)));
+async function needWallet() { if (!wallet) await connect(); return wallet; }
+
+// ---------------------------------------------------------------- feed
+function logo(v) {
+  const reviewed = reviewedLogo(listed, v.launch?.denom);
+  if (reviewed) return `<div class="logo"><img src="${esc(reviewed)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()"></div>`;
+  const u = v.uri || '';
+  if (/^https:\/\/.+\.(png|jpe?g|svg|webp|gif)(\?.*)?$/i.test(u)) return `<div class="logo"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()"></div>`;
+  return `<div class="logo">${esc((v.symbol || '?').slice(0, 3))}</div>`;
+}
+async function loadStats() {
+  try {
+    const s = await client.launchpadStats();
+    const parts = (s.fees || []).map((f) => { const q = quoteOf(f.denom); return { q, f }; });
+    const sum = (field) => parts.map(({ q, f }) => `${fromBase(f[field], q.decimals)} ${esc(q.symbol)}`).join(' + ') || '0';
+    $('stats').innerHTML = `
+      <div class="stat"><b>${s.launches || 0}</b><span>токенов запущено</span></div>
+      <div class="stat"><b>${s.graduated || 0}</b><span>перешли на биржу</span></div>
+      <div class="stat"><b>${sum('to_treasury')}</b><span>комиссий в казну проекта</span></div>
+      <div class="stat"><b>${sum('spent_on_buyback')}</b><span>комиссий на выкуп KPTR</span></div>
+      <div class="stat"><b>${fromBase(s.kptr_burned || '0', 6)} KPTR</b><span>выкуплено и сожжено</span></div>`;
+  } catch (e) { $('stats').innerHTML = `<div class="msg error">${esc(friendly(e.message))}</div>`; }
+}
+async function loadFeed() {
+  loadStats();
+  try { [all, listed] = await Promise.all([client.launches({ status, limit: 200 }).then((r) => r.launches || []), review.list()]); renderList(); }
+  catch (e) { $('list').innerHTML = `<div class="msg error">${esc(friendly(e.message))}</div>`; }
+}
+function renderList() {
+  const q = $('search').value.trim().toLowerCase();
+  // the feed shows reviewed tokens; others only on request, blocked ones never
+  const unverified = $('showUnverified').checked;
+  const items = all.filter((v) => !q || v.symbol.toLowerCase().includes(q) || v.name.toLowerCase().includes(q))
+    .filter((v) => { const st = stateOf(listed, v.launch.denom); return st === 'official' || st === 'verified' || (unverified && st === 'unverified'); });
+  $('list').innerHTML = items.map((v) => {
+    const l = v.launch; const pct = Number(v.progress) * 100; const qs = quoteOf(l.quote_denom).symbol;
+    return `<div class="card" data-d="${esc(l.denom)}">
+      <div class="head">${logo(v)}<div><h3>${esc(v.symbol)} <span class="muted small">${esc(v.name)}</span></h3>
+        <div class="small muted">Капитализация ${money(v.market_cap)} ${esc(qs)}</div></div></div>
+      <div class="progress"><div style="width:${pct.toFixed(1)}%"></div></div>
+      <div class="small">${badge(stateOf(listed, l.denom))}${madeByBadge(listed?.byDenom.get(l.denom))} ${l.graduated ? '<span class="badge blue">на бирже, ликвидность заблокирована</span>' : `${pct.toFixed(1)}% кривой продано`}</div>
+      <div class="small muted" style="margin-top:6px">${esc(v.description).slice(0, 90)}</div></div>`;
+  }).join('') || (all.length && !unverified ? '<div class="muted">Проверенных токенов здесь пока нет. Отметьте «непроверенные», чтобы увидеть остальные.</div>' : '<div class="muted">Пока пусто. Запустите первый токен!</div>');
+  $('list').querySelectorAll('.card').forEach((c) => c.onclick = () => go('token', c.dataset.d));
+}
+
+// ---------------------------------------------------------------- create
+function fillCreate() {
+  const quotes = params?.quotes || [];
+  $('cQuote').innerHTML = quotes.map((q) => `<option value="${esc(q.denom)}">${esc(q.symbol)}</option>`).join('') || '<option value="">нет доступных валют</option>';
+  const upd = () => {
+    const q = quoteOf($('cQuote').value);
+    $('cFee').innerHTML = quotes.length ? `Плата за запуск: <b>${fromBase(q.creation_fee, q.decimals)} ${esc(q.symbol)}</b> + газ в KPTR. Комиссия с каждой сделки ${Number(params.trade_fee) * 100}%. При переходе на биржу удерживается ${fromBase(q.graduation_fee, q.decimals)} ${esc(q.symbol)}.`
+      : 'Лаунчпад ещё не включён: валюты (USDC, USDT) добавляются голосованием сети.';
+  };
+  $('cQuote').onchange = upd; upd();
+}
+// supply the creator asked for, in base units (6 decimals), and the share as a cosmos Dec (x 10^18)
+const MIN_SUPPLY = 1000n, MAX_SUPPLY = 1000000000000n;
+function readSupply() {
+  const raw = $('cSupply').value.replace(/[\s_.,']/g, '');
+  if (!/^\d+$/.test(raw)) throw new Error('Количество монет: целое число');
+  const n = BigInt(raw);
+  if (n < MIN_SUPPLY || n > MAX_SUPPLY) throw new Error('Количество монет: от 1 000 до 1 000 000 000 000');
+  const sh = $('cShare').value.trim().replace(',', '.') || '0';
+  if (!/^\d+(\.\d{1,2})?$/.test(sh) || Number(sh) > 20) throw new Error('Доля себе: от 0 до 20%');
+  const [i, f = ''] = sh.split('.');
+  const pctX100 = BigInt(i) * 100n + BigInt((f + '00').slice(0, 2)); // hundredths of a percent
+  const total = n * 1000000n;
+  const creator = total * pctX100 / 10000n;
+  const market = total - creator;
+  const curve = market * 7931n / 10000n;
+  return { total, creator, curve, pool: market - curve, share: (pctX100 * 10n ** 14n).toString() };
+}
+function showSplit() {
+  try {
+    const s = readSupply();
+    $('cSplit').innerHTML = `Вам при выходе на биржу: <b>${fromBase(s.creator, 6)}</b> · по кривой: <b>${fromBase(s.curve, 6)}</b> · в пул биржи: <b>${fromBase(s.pool, 6)}</b>`;
+  } catch (e) { $('cSplit').innerHTML = `<span style="color:#ffa198">${esc(e.message)}</span>`; }
+}
+$('cSupply').oninput = showSplit; $('cShare').oninput = showSplit; showSplit();
+$('cSymbol').oninput = () => { $('cSymbol').value = $('cSymbol').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+// ---------------------------------------------------------------- review before the launch
+let approved = false, stopWatch = null;
+function readMeta() {
+  const name = $('cName').value.trim(), symbol = $('cSymbol').value.trim(), description = $('cDesc').value.trim();
+  let uri = $('cUri').value.trim();
+  if (uri && !/^[a-z]+:\/\//i.test(uri)) uri = 'https://' + uri;
+  if (!name) throw new Error('Укажите название');
+  if (!/^[A-Z][A-Z0-9]{1,11}$/.test(symbol)) throw new Error('Тикер: 2–12 латинских букв и цифр, начинается с буквы');
+  if (!uri) throw new Error('Укажите сайт проекта');
+  if (!/^https:\/\/[^\s/]+\.[^\s]+$/.test(uri)) throw new Error('Сайт: адрес вида https://example.com');
+  if (description.length < 20) throw new Error('Опишите проект хотя бы в паре предложений');
+  return { name, symbol, description, uri, contact: $('cContact').value.trim() };
+}
+function reviewState(v) {
+  const b = statusBox(v);
+  show($('cReview'), b.html, b.kind);
+  approved = v?.status === 'approved';
+  $('cGo').disabled = !approved;
+  $('cApply').hidden = approved || v?.status === 'checking' || v?.status === 'pending';
+  $('cApply').textContent = v?.status === 'rejected' ? 'Отправить заново' : 'Отправить на проверку';
+}
+async function refreshReview() {
+  if (stopWatch) { stopWatch(); stopWatch = null; }
+  let m; try { m = readMeta(); } catch { reviewState(null); return; }
+  if (!wallet) { reviewState(null); return; }
+  try {
+    const v = await review.status(wallet.address, m.symbol);
+    if (v.status === 'approved' && v.name !== m.name && !v.official) { reviewState({ status: 'none' }); show($('cReview'), 'Название изменилось после проверки. Отправьте заявку заново.', 'info'); return; }
+    reviewState(v);
+    if (v.status === 'checking' || v.status === 'pending') stopWatch = review.watch(v.id, reviewState, { every: v.status === 'pending' ? 30000 : 4000, max: 200 });
+  } catch (e) { reviewState({ status: 'error', error: e.message }); }
+}
+let refreshTimer = null;
+for (const id of ['cName', 'cSymbol', 'cUri']) $(id).addEventListener('change', () => { clearTimeout(refreshTimer); refreshTimer = setTimeout(refreshReview, 300); });
+reviewState(null);
+$('cApply').onclick = async () => {
+  const btn = $('cApply'); btn.disabled = true;
+  try {
+    const m = readMeta();
+    const w = await needWallet(); if (!w) return;
+    const logo = await logoData($('cLogo').files[0]);
+    show($('cMsg'), '');
+    const v = await review.apply({ kind: 'launch', owner: w.address, name: m.name, symbol: m.symbol, description: m.description, website: m.uri, contact: m.contact, logo });
+    reviewState(v);
+    if (stopWatch) stopWatch();
+    stopWatch = review.watch(v.id, reviewState);
+  } catch (e) { show($('cMsg'), esc(friendly(e.message)), 'error'); }
+  finally { btn.disabled = false; }
+};
+
+$('cGo').onclick = async () => {
+  if (!approved) { refreshReview(); return; }
+  const btn = $('cGo'); btn.disabled = true;
+  try {
+    const { name, symbol, uri } = readMeta();
+    const q = quoteOf($('cQuote').value);
+    if (!q.denom) throw new Error('Нет доступной валюты');
+    const initialBuy = $('cBuy').value.trim() ? toBase($('cBuy').value, q.decimals) : '0';
+    const sup = readSupply();
+    const subdenom = symbol.toLowerCase() + Date.now().toString(36).slice(-4);
+    const w = await needWallet(); if (!w) return;
+    show($('cMsg'), 'Подтвердите транзакцию в Keplr…');
+    await sendTx(client, chain, w, [LaunchpadMsgs.launch({ creator: w.address, subdenom, name, symbol, description: $('cDesc').value.trim(), uri, quoteDenom: q.denom, initialBuy,
+      totalSupply: sup.total.toString(), creatorShare: sup.creator > 0n ? sup.share : '' })]);
+    review.list(true).then((l) => { listed = l; });
+    show($('cMsg'), `Токен ${esc(symbol)} запущен! Отметка «проверен Kaptra» появится в течение минуты.`, 'success');
+    setTimeout(() => go('token', `factory/${w.address}/${subdenom}`), 700);
+  } catch (e) { show($('cMsg'), esc(friendly(e.message)), 'error'); }
+  finally { btn.disabled = !approved; }
+};
+
+// ---------------------------------------------------------------- token page
+function curveSvg(l, q) {
+  const st = curveState(l);
+  const W = 560, H = 220, P = 36;
+  const scale = 10 ** (6 - q.decimals);
+  const price = (s) => { const y = Number(st.vt - s); return Number(st.k) / (y * y) * scale; };
+  const maxP = price(st.c), minP = price(0n);
+  const N = 60; const pts = [];
+  for (let i = 0; i <= N; i++) {
+    const s = st.c * BigInt(i) / BigInt(N);
+    pts.push([P + (W - 2 * P) * i / N, H - P - (H - 2 * P) * (price(s) - minP) / (maxP - minP)]);
+  }
+  const frac = l.graduated ? 1 : Number(st.s) / Number(st.c);
+  const cx = P + (W - 2 * P) * frac, cy = H - P - (H - 2 * P) * (price(l.graduated ? st.c : st.s) - minP) / (maxP - minP);
+  const filled = pts.filter(([x]) => x <= cx + 0.1);
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Кривая цены">
+    <line x1="${P}" y1="${H - P}" x2="${W - P}" y2="${H - P}" stroke="#26303c"/><line x1="${P}" y1="${P}" x2="${P}" y2="${H - P}" stroke="#26303c"/>
+    <polygon points="${P},${H - P} ${filled.map((p) => p.join(',')).join(' ')} ${cx},${H - P}" fill="#36d39922"/>
+    <polyline points="${pts.map((p) => p.join(',')).join(' ')}" fill="none" stroke="#4f8cff" stroke-width="2"/>
+    <circle cx="${cx}" cy="${cy}" r="5" fill="#36d399"/>
+    <text x="${P}" y="${H - 12}">0%</text><text x="${W - P - 60}" y="${H - 12}">100% → биржа</text>
+    <text x="${P + 4}" y="${P - 8}">цена ${priceFmt(maxP)} ${esc(q.symbol)}</text>
+    <text x="${P + 4}" y="${H - P - 6}">${priceFmt(minP)}</text>
+  </svg>`;
+}
+
+let current = null, side = 'buy';
+async function openToken(denom) {
+  history.replaceState(null, '', '?t=' + encodeURIComponent(denom));
+  const el = $('token');
+  el.innerHTML = '<div class="muted">Загрузка…</div>';
+  try { [current, listed] = await Promise.all([client.launch(denom), review.list()]); } catch (e) { el.innerHTML = `<div class="msg error">${esc(friendly(e.message))}</div>`; return; }
+  const v = current, l = v.launch, q = quoteOf(l.quote_denom);
+  const st = stateOf(listed, l.denom);
+  const warn = st === 'blocked' ? '<div class="msg error" style="margin:0 0 14px">Этот токен скрыт на сайтах Kaptra: он нарушает правила. Купить его здесь нельзя, продать свои можно.</div>'
+    : st === 'unverified' ? '<div class="msg info" style="margin:0 0 14px">Kaptra не проверяла этот токен. Это может быть подделка или скам: проверьте проект сами, прежде чем покупать.</div>' : '';
+  const pct = Number(v.progress) * 100;
+  const raised = fromBase(l.quote_reserve || '0', q.decimals);
+  el.innerHTML = `
+    <div class="bar"><button class="secondary" id="back">← Все токены</button></div>
+    ${warn}
+    <div class="detail">
+      <div>
+        <div class="panel">
+          <div class="head">${logo(v)}<div><h3 style="font-size:20px">${esc(v.name)} · ${esc(v.symbol)} ${badge(st)}</h3>
+            <div class="small muted">${esc(v.description)}</div></div></div>
+          <div style="margin-top:12px">${curveSvg(l, q)}</div>
+          <div class="progress"><div style="width:${pct.toFixed(2)}%"></div></div>
+          <div class="small">${l.graduated ? `Кривая распродана в блоке ${esc(l.graduated_height)}. Токен торгуется на бирже, пул №${esc(l.pool_id)}; ликвидность принадлежит сети и заблокирована навсегда.`
+            : `Продано ${pct.toFixed(2)}% кривой, собрано ${raised} ${esc(q.symbol)}. На 100% токен автоматически перейдёт на биржу Kaptra.`}</div>
+        </div>
+        <div class="panel"><dl>
+          <dt>Цена</dt><dd>${priceFmt(v.price)} ${esc(q.symbol)}</dd>
+          <dt>Капитализация</dt><dd>${money(v.market_cap)} ${esc(q.symbol)}</dd>
+          <dt>Всего токенов</dt><dd>${fromBase(l.total_supply, 6)} (выпуск закрыт навсегда)</dd>
+          ${BigInt(l.creator_tokens || 0) > 0n ? `<dt>Доля создателя</dt><dd>${fromBase(l.creator_tokens, 6)} (${(Number(BigInt(l.creator_tokens) * 10000n / BigInt(l.total_supply)) / 100).toLocaleString(document.documentElement.lang)}%), ${l.graduated ? 'у создателя' : 'придёт создателю, когда токен выйдет на биржу'}</dd>` : ''}
+          <dt>Сделок</dt><dd>${esc(l.trades || 0)}</dd>
+          <dt>Создатель</dt><dd><code class="small">${esc(l.creator)}</code></dd>
+          <dt>Адрес токена</dt><dd><code class="small">${esc(l.denom)}</code></dd>
+        </dl></div>
+      </div>
+      <div><div class="panel" id="trade"></div></div>
+    </div>`;
+  $('back').onclick = () => go('feed');
+  renderTrade();
+}
+
+async function renderTrade() {
+  const el = $('trade'); const v = current, l = v.launch, q = quoteOf(l.quote_denom);
+  if (l.graduated) {
+    el.innerHTML = `<h3 style="margin-top:0">Торговля на бирже</h3><p class="muted">Кривая распродана, токен перешёл в пул на бирже Kaptra.</p>
+      <a href="${esc(cfg.dex)}" target="_blank" rel="noopener"><button>Открыть биржу</button></a>`;
+    return;
+  }
+  const blocked = stateOf(listed, l.denom) === 'blocked';
+  if (blocked) side = 'sell'; // holders can still get out; nobody buys a blocked token through our page
+  let balQ = '—', balT = '—';
+  if (wallet) {
+    [balQ, balT] = await Promise.all([client.balance(wallet.address, q.denom), client.balance(wallet.address, l.denom)]);
+  }
+  const unitIn = side === 'buy' ? q.symbol : v.symbol;
+  el.innerHTML = `
+    <div class="seg">${blocked ? '' : `<button class="buy ${side === 'buy' ? 'on' : ''}" data-side="buy">Купить</button>`}<button class="sell ${side === 'sell' ? 'on' : ''}" data-side="sell">Продать</button></div>
+    <label for="amt">Сумма, ${esc(unitIn)}</label>
+    <input id="amt" inputmode="decimal" placeholder="0">
+    <div class="small muted" style="margin-top:4px">Баланс: ${wallet ? `${fromBase(balQ, q.decimals)} ${esc(q.symbol)} · ${fromBase(balT, 6)} ${esc(v.symbol)}` : 'подключите Keplr'}</div>
+    <div id="est" class="small" style="margin:10px 0"></div>
+    <button id="tradeGo" class="${side === 'sell' ? 'sell' : ''}" style="width:100%">${side === 'buy' ? 'Купить' : 'Продать'} ${esc(v.symbol)}</button>
+    <div class="small muted" style="margin-top:8px">Комиссия ${Number(params.trade_fee) * 100}%, допустимое проскальзывание ${SLIPPAGE}%.</div>
+    <div id="tMsg"></div>`;
+  el.querySelectorAll('.seg button').forEach((b) => b.onclick = () => { side = b.dataset.side; renderTrade(); });
+  const amt = $('amt');
+  const estimate = () => {
+    try {
+      if (!amt.value.trim()) { $('est').textContent = ''; return null; }
+      if (side === 'buy') {
+        const gross = BigInt(toBase(amt.value, q.decimals));
+        const r = curveBuy(l, gross, params.trade_fee);
+        $('est').innerHTML = `Получите ≈ <b>${fromBase(r.tokensOut.toString(), 6)} ${esc(v.symbol)}</b>${r.refund > 0n ? `<br>Кривая распродастся, вернётся ${fromBase(r.refund.toString(), q.decimals)} ${esc(q.symbol)}, токен перейдёт на биржу` : ''}`;
+        return { gross, min: r.tokensOut * (100n - SLIPPAGE) / 100n };
+      }
+      const tokens = BigInt(toBase(amt.value, 6));
+      const out = curveSell(l, tokens, params.trade_fee);
+      $('est').innerHTML = `Получите ≈ <b>${fromBase(out.toString(), q.decimals)} ${esc(q.symbol)}</b>`;
+      return { tokens, min: out * (100n - SLIPPAGE) / 100n };
+    } catch (e) { $('est').textContent = e.message; return null; }
+  };
+  amt.oninput = estimate;
+  $('tradeGo').onclick = async () => {
+    const e = estimate(); if (!e) return;
+    const btn = $('tradeGo'); btn.disabled = true;
+    try {
+      const w = await needWallet(); if (!w) return;
+      show($('tMsg'), 'Подтвердите транзакцию в Keplr…');
+      const m = side === 'buy'
+        ? LaunchpadMsgs.buy({ buyer: w.address, denom: l.denom, quoteAmount: e.gross.toString(), minTokensOut: e.min.toString() })
+        : LaunchpadMsgs.sell({ seller: w.address, denom: l.denom, tokenAmount: e.tokens.toString(), minQuoteOut: e.min.toString() });
+      await sendTx(client, chain, w, [m]);
+      show($('tMsg'), 'Готово!', 'success');
+      setTimeout(() => openToken(l.denom), 600);
+    } catch (err) { show($('tMsg'), esc(friendly(err.message)), 'error'); }
+    finally { btn.disabled = false; }
+  };
+}
+
+// ---------------------------------------------------------------- start
+(async () => {
+  try { params = await client.launchpadParams(); } catch (e) { $('list').innerHTML = `<div class="msg error">${esc(friendly(e.message))}</div>`; return; }
+  fillCreate();
+  const t = qs.get('t');
+  if (t) go('token', t); else go('feed');
+  setInterval(() => { if (!$('feed').hidden && !document.hidden) loadFeed(); }, 15000);
+})();
+</script>
+</body>
+</html>

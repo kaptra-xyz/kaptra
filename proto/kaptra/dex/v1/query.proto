@@ -1,0 +1,91 @@
+syntax = "proto3";
+package kaptra.dex.v1;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "google/api/annotations.proto";
+import "kaptra/dex/v1/dex.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/dex/types";
+
+// Query defines the dex Query service.
+service Query {
+  rpc Params(QueryParamsRequest) returns (QueryParamsResponse) {
+    option (google.api.http).get = "/kaptra/dex/v1/params";
+  }
+  rpc Pool(QueryPoolRequest) returns (QueryPoolResponse) {
+    option (google.api.http).get = "/kaptra/dex/v1/pool/{pool_id}";
+  }
+  // Pools lists pools ordered by id, starting after start_after_id.
+  rpc Pools(QueryPoolsRequest) returns (QueryPoolsResponse) {
+    option (google.api.http).get = "/kaptra/dex/v1/pools";
+  }
+  rpc PoolByDenoms(QueryPoolByDenomsRequest) returns (QueryPoolResponse);
+  rpc Position(QueryPositionRequest) returns (QueryPositionResponse);
+  rpc PositionsByOwner(QueryPositionsByOwnerRequest) returns (QueryPositionsByOwnerResponse);
+  // SimulateSwap returns the output of MsgSwapExactIn without executing it.
+  rpc SimulateSwap(QuerySimulateSwapRequest) returns (QuerySimulateSwapResponse) {
+    option (google.api.http).get = "/kaptra/dex/v1/simulate_swap";
+  }
+}
+
+message QueryParamsRequest {}
+
+message QueryParamsResponse {
+  Params params = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryPoolRequest {
+  uint64 pool_id = 1;
+}
+
+message QueryPoolResponse {
+  Pool pool = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryPoolsRequest {
+  uint64 start_after_id = 1;
+  // limit is at most 200; 0 means 100.
+  uint32 limit = 2;
+}
+
+message QueryPoolsResponse {
+  repeated Pool pools = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryPoolByDenomsRequest {
+  string denom_a = 1;
+  string denom_b = 2;
+}
+
+message QueryPositionRequest {
+  uint64 pool_id = 1;
+  string owner = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+message QueryPositionResponse {
+  Position position = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // amount_a and amount_b are what the shares would withdraw now.
+  string amount_a = 2 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string amount_b = 3 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryPositionsByOwnerRequest {
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+message QueryPositionsByOwnerResponse {
+  repeated Position positions = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QuerySimulateSwapRequest {
+  string denom_in = 1;
+  string amount_in = 2;
+  repeated uint64 routes = 3;
+}
+
+message QuerySimulateSwapResponse {
+  string denom_out = 1;
+  string amount_out = 2 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}

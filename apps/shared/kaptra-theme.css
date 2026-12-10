@@ -1,0 +1,124 @@
+/* Kaptra apps: shared look (night palette of kaptra.xyz, Sora + Inter, square
+   block stations) on top of each app's own stylesheet. Only appearance lives here. */
+:root{
+  --kx-bg:#0b0d10;--kx-panel:#14181f;--kx-panel2:#1b2029;--kx-line:#262b33;--kx-ink:#eef0f3;--kx-soft:#a3a9b3;
+  --kx-accent:#ff6a2b;--kx-accent-d:#f2500f;--kx-cyan:#2bb5e0;--kx-green:#25c47c;--kx-red:#ff5b6e;--kx-amber:#f2b84b;
+  /* each app's own variables, pointed at the shared palette */
+  --bg:var(--kx-bg);--panel:var(--kx-panel);--panel2:var(--kx-panel2);--card:var(--kx-panel);--line:var(--kx-line);
+  --text:var(--kx-ink);--muted:var(--kx-soft);--accent:var(--kx-accent);--accent2:var(--kx-cyan);
+  --ok:var(--kx-green);--bad:var(--kx-red);--warn:var(--kx-amber);--mid:var(--kx-amber);--radius:12px;
+  color-scheme:dark;background:var(--kx-bg)
+}
+.kx-wait body{visibility:hidden;animation:kx-show 0s 1.2s forwards}
+@keyframes kx-show{to{visibility:visible}}
+body{background:transparent!important;color:var(--kx-ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif!important;-webkit-font-smoothing:antialiased}
+h1,h2,h3,.brand,.stat b,.tile b{font-family:Sora,Inter,system-ui,sans-serif;letter-spacing:-.02em}
+::selection{background:var(--kx-accent);color:#fff}
+a{color:var(--kx-accent)}
+:focus-visible{outline:2px solid var(--kx-accent);outline-offset:2px}
+
+/* sky: fixed layers that drift at different speeds (kaptra-ui.js) */
+.kx-sky{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;
+  mask-image:linear-gradient(180deg,#000 0,#000 45%,rgba(0,0,0,.35) 100%);-webkit-mask-image:linear-gradient(180deg,#000 0,#000 45%,rgba(0,0,0,.35) 100%)}
+.kx-sky .kx-l{position:absolute;inset:-20vh -10vw;width:120vw;height:160vh;will-change:transform}
+.kx-grid{background-image:radial-gradient(circle,rgba(238,240,243,.09) 1.2px,transparent 1.6px);background-size:28px 28px}
+.kx-sky::after{content:"";position:absolute;inset:0;background:radial-gradient(900px 520px at 80% -10%,rgba(255,106,43,.16),transparent 70%),radial-gradient(700px 480px at 0% 30%,rgba(43,181,224,.08),transparent 70%)}
+
+/* top bar shared by all apps */
+.kx-bar{position:sticky;top:0;z-index:50;background:rgba(11,13,16,.78);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);border-bottom:1px solid var(--kx-line)}
+.kx-bar-in{max-width:1240px;margin:0 auto;display:flex;align-items:center;gap:18px;padding:10px max(16px,4vw);font:500 14px/1.2 Inter,system-ui,sans-serif}
+.kx-brand{display:flex;align-items:center;gap:9px;color:var(--kx-ink)!important;text-decoration:none;font:700 17px Sora,Inter,sans-serif;letter-spacing:-.02em}
+.kx-brand svg{width:26px;height:26px}
+.kx-apps{display:flex;gap:4px;flex:1;justify-content:flex-start;padding:0;overflow-x:auto;scrollbar-width:none}
+.kx-apps::-webkit-scrollbar{display:none}
+.kx-apps a{color:var(--kx-soft);text-decoration:none;padding:7px 11px;border-radius:8px;white-space:nowrap}
+.kx-apps a:hover{color:var(--kx-ink);background:var(--kx-panel2)}
+.kx-apps a[aria-current]{color:var(--kx-ink);box-shadow:inset 0 -2px 0 var(--kx-accent)}
+.kx-langs{display:flex;border:1px solid var(--kx-line);border-radius:8px;overflow:hidden;flex:none}
+.kx-langs button{all:unset;cursor:pointer;padding:6px 9px;font:600 12px/1 Inter,sans-serif;color:var(--kx-soft);letter-spacing:.04em}
+.kx-langs button+button{border-left:1px solid var(--kx-line)}
+.kx-langs button[aria-pressed]{background:var(--kx-ink);color:var(--kx-bg)}
+.kx-langs button:focus-visible{outline:2px solid var(--kx-accent);outline-offset:-2px}
+@media(max-width:640px){.kx-bar-in{flex-wrap:wrap;gap:8px 12px}.kx-apps{order:3;flex-basis:100%;margin:0 -6px}.kx-langs{margin-left:auto}}
+
+/* surfaces: slightly glassy so the sky shows through */
+.card,.panel,.stat,.tile,table,pre,dialog,.steps div,.choice label{background:rgba(20,24,31,.86)!important;border-color:var(--kx-line)!important;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.card,.panel,.tile,.stat{border-radius:14px!important;box-shadow:0 1px 0 rgba(255,255,255,.03) inset,0 18px 40px -24px rgba(0,0,0,.8)}
+input,select,textarea{background:#0e1116!important;border-color:var(--kx-line)!important;color:var(--kx-ink)!important;border-radius:9px!important}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--kx-accent)!important;box-shadow:0 0 0 3px rgba(255,106,43,.18)}
+
+/* buttons: square-ish blocks like the stations on kaptra.xyz */
+button{border-radius:9px;font-weight:600;transition:background .15s,border-color .15s,transform .1s}
+button:active:not(:disabled){transform:translateY(1px)}
+
+/* app headers become the page hero */
+header{position:relative}
+header h1,.brand{font-size:clamp(22px,3vw,30px)!important}
+
+/* ---- exchange */
+[data-app=dex] section.panel{background:none!important;border:0!important;box-shadow:none!important;backdrop-filter:none;-webkit-backdrop-filter:none;padding:0}
+[data-app=dex] .logo{display:none}
+[data-app=dex] header{max-width:980px;margin:0 auto;padding:28px 16px 10px}
+[data-app=dex] .brand .muted{color:var(--kx-accent)}
+[data-app=dex] button.primary{background:var(--kx-accent)!important;border-color:var(--kx-accent)!important;color:#fff!important}
+[data-app=dex] button.primary:hover:not(:disabled){background:var(--kx-accent-d)!important}
+[data-app=dex] #connect{background:var(--kx-ink);color:var(--kx-bg);border-color:var(--kx-ink)}
+[data-app=dex] .tab.active{background:var(--kx-panel);border-color:var(--kx-line);box-shadow:inset 0 -2px 0 var(--kx-accent)}
+
+/* ---- launchpad */
+[data-app=launch] header{border-bottom:0;max-width:1100px;margin:0 auto;padding:28px 24px 8px}
+[data-app=launch] button{color:#fff}
+[data-app=launch] button.secondary{color:var(--kx-ink)}
+[data-app=launch] .tabs button,[data-app=launch] .seg button{color:var(--kx-soft)}
+[data-app=launch] .tabs button.active{color:var(--kx-ink)}
+[data-app=launch] .seg button.on.buy{background:var(--kx-green);border-color:var(--kx-green);color:#04140a}
+[data-app=launch] .progress div{background:linear-gradient(90deg,var(--kx-cyan),var(--kx-accent))}
+[data-app=launch] .card{transition:border-color .15s,transform .2s}
+[data-app=launch] .card:hover{transform:translateY(-2px)}
+[data-app=launch] .logo{border-radius:9px}
+
+/* ---- create a token */
+[data-app=tokens] header{max-width:1000px;margin:0 auto;border-bottom:0!important;padding:28px 20px 8px!important}
+[data-app=tokens] header h1 span{color:var(--kx-accent)}
+[data-app=tokens] nav button.active,[data-app=tokens] .steps div.on{box-shadow:inset 0 -2px 0 var(--kx-accent)}
+
+/* ---- pay */
+[data-app=pay] main{padding-top:28px}
+[data-app=pay] button{color:#fff}
+[data-app=pay] .tabs button{color:var(--kx-ink)}
+[data-app=pay] .tabs button.on{color:var(--kx-accent)}
+[data-app=pay] .tile b{color:var(--kx-ink)}
+
+@media(prefers-reduced-motion:reduce){.kx-sky .kx-l{transform:none!important}button,.card{transition:none}}
+
+/* 18+ confirmation (kaptra-ui.js) */
+.kx-age-open body{overflow:hidden}
+.kx-age{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:20px;background:rgba(5,6,8,.78);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.kx-age-card{max-width:440px;background:var(--kx-panel);border:1px solid var(--kx-line);border-radius:16px;padding:26px 26px 22px;box-shadow:0 30px 80px -30px #000}
+.kx-age-card h2{margin:0 0 10px;font:700 24px/1.2 Sora,Inter,sans-serif;letter-spacing:-.02em;color:var(--kx-ink)}
+.kx-age-card p{margin:0 0 20px;color:var(--kx-soft);font-size:15px;line-height:1.5}
+.kx-age-btns{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.kx-age-yes{background:var(--kx-accent)!important;border:1px solid var(--kx-accent)!important;color:#fff!important;padding:11px 18px;border-radius:9px;font:600 15px Inter,sans-serif;cursor:pointer}
+.kx-age-no{color:var(--kx-soft)!important;padding:11px 14px;text-decoration:none;font:500 15px Inter,sans-serif}
+/* wallet address: short on screen, copied in full */
+.kx-addr-btn{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kx-addr-btn .kx-addr-txt{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em}
+.kx-addr-btn .kx-copy-ic{flex:none;opacity:.75}
+.kx-addr-btn:hover .kx-copy-ic{opacity:1}
+.kx-addr-btn.kx-copied{color:var(--kx-green)!important;border-color:var(--kx-green)!important}
+.kx-addr-btn.kx-copied .kx-addr-txt{font-family:inherit}
+.kx-wallet{all:unset;display:inline-flex;align-items:center;gap:7px;cursor:pointer;margin-left:auto;padding:6px 10px;border:1px solid var(--kx-line);border-radius:8px;color:var(--kx-ink);font:500 13px/1 Inter,system-ui,sans-serif}
+.kx-wallet:hover{border-color:var(--kx-soft)}
+.kx-wallet:focus-visible{outline:2px solid var(--kx-accent);outline-offset:2px}
+.kx-wallet+.kx-langs{margin-left:0}
+.kx-toast{position:fixed;left:50%;bottom:24px;z-index:200;transform:translate(-50%,16px);max-width:min(92vw,560px);padding:11px 16px;border-radius:10px;background:var(--kx-ink);color:var(--kx-bg);font:500 14px/1.35 Inter,system-ui,sans-serif;word-break:break-all;box-shadow:0 8px 30px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s}
+.kx-toast.kx-show{opacity:1;transform:translate(-50%,0)}
+
+/* "Made by AI" mark on tokens an AI agent issued (apps/shared/kaptra-review.js) */
+.badge.kx-ai { color: #c9a7ff; border-color: #c9a7ff; }
+/* network chip in the top bar: all apps run on the testnet until mainnet launches */
+.kx-net{flex:none;display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid color-mix(in srgb,var(--kx-green) 55%,var(--kx-line));border-radius:8px;color:var(--kx-green);font:700 12px/1 Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;text-decoration:none;white-space:nowrap}
+.kx-net:hover{background:color-mix(in srgb,var(--kx-green) 14%,transparent)}
+.kx-net-dot{width:7px;height:7px;border-radius:50%;background:var(--kx-green);box-shadow:0 0 0 3px color-mix(in srgb,var(--kx-green) 28%,transparent)}
+@media(max-width:640px){.kx-net{margin-left:auto}.kx-net+.kx-langs{margin-left:0}}
+.kx-net+.kx-wallet{margin-left:0}

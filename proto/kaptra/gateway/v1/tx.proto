@@ -1,0 +1,90 @@
+syntax = "proto3";
+package kaptra.gateway.v1;
+
+import "amino/amino.proto";
+import "cosmos/msg/v1/msg.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "kaptra/gateway/v1/gateway.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/gateway/types";
+
+service Msg {
+  option (cosmos.msg.v1.service) = true;
+
+  // ConfirmDeposit mints dollars for a transfer an operator received on another chain.
+  rpc ConfirmDeposit(MsgConfirmDeposit) returns (MsgConfirmDepositResponse);
+  // RequestWithdrawal burns the sender's dollars and queues a payout.
+  rpc RequestWithdrawal(MsgRequestWithdrawal) returns (MsgRequestWithdrawalResponse);
+  // CompleteWithdrawal records the payout transaction of a queued withdrawal.
+  rpc CompleteWithdrawal(MsgCompleteWithdrawal) returns (MsgCompleteWithdrawalResponse);
+  // RefundWithdrawal gives a queued withdrawal back to its sender.
+  rpc RefundWithdrawal(MsgRefundWithdrawal) returns (MsgRefundWithdrawalResponse);
+  // UpdateParams changes operators, limits or pauses the gateway (governance).
+  rpc UpdateParams(MsgUpdateParams) returns (MsgUpdateParamsResponse);
+}
+
+message MsgConfirmDeposit {
+  option (cosmos.msg.v1.signer) = "operator";
+  option (amino.name) = "kaptra/gateway/MsgConfirmDeposit";
+
+  string operator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string chain = 2;
+  string source_tx = 3;
+  string recipient = 4 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string amount = 5 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  string reference = 6;
+}
+message MsgConfirmDepositResponse {}
+
+message MsgRequestWithdrawal {
+  option (cosmos.msg.v1.signer) = "sender";
+  option (amino.name) = "kaptra/gateway/MsgRequestWithdrawal";
+
+  string sender = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string amount = 2 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  string chain = 3;
+  string address = 4;
+}
+message MsgRequestWithdrawalResponse {
+  uint64 id = 1;
+}
+
+message MsgCompleteWithdrawal {
+  option (cosmos.msg.v1.signer) = "operator";
+  option (amino.name) = "kaptra/gateway/MsgCompleteWithdrawal";
+
+  string operator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  uint64 id = 2;
+  string dest_tx = 3;
+}
+message MsgCompleteWithdrawalResponse {}
+
+message MsgRefundWithdrawal {
+  option (cosmos.msg.v1.signer) = "operator";
+  option (amino.name) = "kaptra/gateway/MsgRefundWithdrawal";
+
+  string operator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  uint64 id = 2;
+  string note = 3;
+}
+message MsgRefundWithdrawalResponse {}
+
+message MsgUpdateParams {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "kaptra/gateway/MsgUpdateParams";
+
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  Params params = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+message MsgUpdateParamsResponse {}

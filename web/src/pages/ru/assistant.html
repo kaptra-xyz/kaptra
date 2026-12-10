@@ -1,0 +1,56 @@
+<!--meta {
+ "title": "Kaptra в вашем ИИ-ассистенте: Claude, ChatGPT, Grok, Gemini",
+ "description": "Подключите Kaptra к своему ИИ-ассистенту по одной ссылке. Он объяснит крипту простыми словами, поможет открыть свой кошелёк и заплатит за вас: вы подтверждаете каждый платёж или даёте ему небольшой дневной бюджет, который соблюдает сам блокчейн.",
+ "crumb": "ИИ-ассистент",
+ "schema_type": "TechArticle"
+} -->
+<header class="band page-head">
+  <div class="wrap">
+    <p class="crumbs"><a href="{{href:index}}">Kaptra</a> / ИИ-ассистент</p>
+    <h1>Криптовалюта из вашего ИИ-ассистента</h1>
+    <p class="lead">Спросите ассистента «что такое криптовалюта?», «открой мне кошелёк», «заплати этому магазину». С коннектором Kaptra он сделает всё это, а ваш ключ не покинет ваше устройство.</p>
+    <div class="ctas"><a class="btn" href="https://pay.kaptra.xyz/wallet/">Открыть кошелёк</a></div>
+  </div>
+</header>
+
+<section class="band">
+  <div class="wrap doc">
+    <aside class="toc" style="--c:var(--accent)">
+      <b>На этой странице</b>
+      <ol><li><a href="#can">Что он умеет</a></li><li><a href="#connect">Подключение</a></li><li><a href="#claude">Claude</a></li><li><a href="#chatgpt">ChatGPT</a></li><li><a href="#grok">Grok</a></li><li><a href="#gemini">Gemini</a></li><li><a href="#own">Чтобы платил сам</a></li><li><a href="#safety">Безопасность</a></li><li><a href="#dev">Разработчикам</a></li></ol>
+    </aside>
+    <article>
+      <h2 id="can">Что он умеет</h2>
+      <ul><li><b>Объяснить крипту:</b> короткими простыми фразами, на вашем языке.</li><li><b>Открыть кошелёк вместе с вами:</b> даёт ссылку; кошелёк создаётся в вашем браузере, 12 слов видите только вы.</li><li><b>Заплатить за вас:</b> готовит платёж, вы проверяете сумму и получателя и нажимаете «Подтвердить», потом он проверяет, что деньги дошли.</li><li><b>Платить самому, в пределах лимита:</b> вы даёте ему дневной бюджет (например 5 KPTR в день, только магазинам из списка, на 30 дней); всё сверх него сеть отклонит.</li></ul>
+      <div class="callout"><p>Он не может хранить ваш ключ, видеть ваши 12 слов, платить сверх лимита или отменить платёж. Kaptra ваши деньги тоже не хранит.</p></div>
+
+      <h2 id="connect">Подключение</h2>
+      <p>Адрес коннектора (без входа и паролей):</p>
+<pre><code>https://pay.kaptra.xyz/mcp</code></pre>
+
+      <h2 id="claude">Claude</h2>
+      <p>Настройки → Коннекторы → Добавить свой коннектор. Название Kaptra, адрес выше. Работает на всех тарифах, на бесплатном можно один свой коннектор. По желанию загрузите навык (<a href="https://pay.kaptra.xyz/wallet/kaptra-wallet-skill.zip">kaptra-wallet-skill.zip</a>) в Plugins → Add → Upload plugin: с ним Claude объясняет проще и строже соблюдает правила безопасности.</p>
+
+      <h2 id="chatgpt">ChatGPT</h2>
+      <p>Свои коннекторы работают в режиме разработчика на платных тарифах, в веб-версии: Настройки → Приложения → Дополнительно → Режим разработчика, затем «Создать приложение» с адресом выше, без авторизации. Каталог приложений OpenAI не принимает крипто-переводы, поэтому Kaptra там нет; в режиме разработчика коннектор работает для вашего аккаунта.</p>
+
+      <h2 id="grok">Grok</h2>
+      <p>grok.com/connectors → New Connector → Custom, вставьте адрес выше, авторизация не нужна.</p>
+
+      <h2 id="gemini">Gemini</h2>
+      <p>gemini.google.com → Настройки → Подключённые приложения → добавьте своё приложение с адресом выше. Сейчас Google разрешает это только личным аккаунтам в США, с 18 лет и на английском.</p>
+
+      <h2 id="own">Чтобы платил сам</h2>
+      <p>Чтобы ассистент платил сам, запустите кошелёк Kaptra на своём компьютере рядом с ассистентом (Claude Desktop, Claude Code, Cursor). Он создаст отдельный ключ ассистента без денег и даст ссылку, по которой вы зададите ему бюджет в своём кошельке. Отключить бюджет можно в любой момент.</p>
+<pre><code>claude mcp add --transport http kaptra https://pay.kaptra.xyz/mcp
+claude mcp add kaptra-wallet -e KAPTRA_AGENT_MNEMONIC_FILE=$HOME/.kaptra/agent-words.txt -- npx -y kaptra-mcp</code></pre>
+
+      <h2 id="safety">Безопасность</h2>
+      <ul><li>12 слов пишите на бумаге. Никогда не вводите их в чат, даже ассистенту.</li><li>Перед «Подтвердить» сверьте начало и конец адреса получателя.</li><li>Давайте ассистенту маленький бюджет, лучше со списком получателей и сроком.</li><li>Сейчас Kaptra работает как тестовая сеть: KPTR ничего не стоит, пробовать можно без риска.</li></ul>
+
+      <h2 id="dev">Разработчикам</h2>
+      <p>Удалённый MCP-сервер (Streamable HTTP, без состояния, без ключей): <code>https://pay.kaptra.xyz/mcp</code></p>
+      <ul><li>Tools: kaptra_explain, kaptra_open_wallet, kaptra_check_address, kaptra_balance, kaptra_request_payment, kaptra_payment_status, kaptra_autopay_link, kaptra_budget_status.</li><li>Server card: <a href="https://pay.kaptra.xyz/mcp/server-card">https://pay.kaptra.xyz/mcp/server-card</a>; AI catalog: <a href="/.well-known/ai-catalog.json">/.well-known/ai-catalog.json</a>.</li><li>Wallet: <a href="https://pay.kaptra.xyz/wallet/">pay.kaptra.xyz/wallet/</a>. Payment link: <code>#pay?to=kptr1…&amp;amount=2.5&amp;token=KPTR&amp;note=…</code>; budget link: <code>#budget?agent=kptr1…&amp;daily=5&amp;per=1&amp;days=30</code>.</li><li>Step-by-step guide as Markdown: <a href="/docs/assistant.md">/docs/assistant.md</a>.</li></ul>
+    </article>
+  </div>
+</section>

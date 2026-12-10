@@ -1,0 +1,85 @@
+<!--meta {
+ "title": "Сети Kaptra: основная (скоро) и тестовая",
+ "description": "У Kaptra две сети. Основная (kaptra-mainnet-1) скоро, с настоящими KPTR. Тестовая (kaptra-testnet-1) работает и бесплатна: кран, биржа, лаунчпад, обозреватель, коннектор для ИИ и плагины для игр.",
+ "crumb": "Сети",
+ "faq": [
+  ["Основная сеть Kaptra уже работает?", "Пока нет. Основная сеть скоро, её chain ID будет kaptra-mainnet-1. Дату запуска объявим на этой странице. До тех пор всё работает в тестовой сети kaptra-testnet-1."],
+  ["Закроется ли тестовая сеть после запуска основной?", "Нет. Тестовая сеть продолжит работать и после запуска основной: это бесплатная площадка для разработчиков, игровых студий и ИИ-агентов. Её обновляют голосованием в сети, без сбросов, поэтому история сохраняется."],
+  ["Станут ли мои тестовые KPTR настоящими?", "Нет. Тестовые KPTR из крана ничего не стоят и не превращаются в токены основной сети."],
+  ["Есть ли в тестовой сети настоящие деньги?", "Только в шлюзах стейблкоинов на buy.kaptra.xyz: внесённые USDT (Tron, BNB Chain, Solana) и USDC (Base) настоящие и зачисляются 1:1 как KUSDT и KUSDC. При запуске основной сети шлюзы переедут туда, а в тестовой останутся только бесплатные монеты из крана. Как перенести балансы, объявим заранее; вывод на свой кошелёк есть на той же странице."]
+ ]
+} -->
+<header class="band page-head">
+  <div class="wrap">
+    <p class="crumbs"><a href="{{href:index}}">Kaptra</a> / Сети</p>
+    <h1>Основная и тестовая сеть</h1>
+    <p class="lead">У Kaptra две сети. Основная, с настоящими KPTR, запускается скоро. Тестовая работает уже сейчас и останется открытой после запуска основной: бесплатное место, чтобы строить, пробовать и играть.</p>
+  </div>
+</header>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap nets2">
+    <div class="netcard soon" id="mainnet">
+      <h2>Mainnet <span class="tagx">Скоро</span></h2>
+      <p>Chain ID <code>{{s.mainnet_chain_id}}</code>. Дату запуска объявим здесь.</p>
+      <ul>
+        <li>Настоящие KPTR, навсегда не больше 1 000 000 000.</li>
+        <li>Блоки подписывают лицензированные валидаторы, майнинга нет.</li>
+        <li>Те же приложения: биржа, лаунчпад, выпуск токенов, платежи, обозреватель.</li>
+        <li>Шлюзы USDT и USDC переедут сюда при запуске.</li>
+        <li>Крана нет: монеты основной сети настоящие.</li>
+      </ul>
+      <div class="row"><a class="btn ghost" href="{{href:index}}#roadmap">Дорожная карта</a></div>
+    </div>
+    <div class="netcard live" id="testnet">
+      <h2>Testnet <span class="tagx"><span class="live-dot on" style="margin-right:6px"></span>Работает</span></h2>
+      <p>Chain ID <code>{{s.chain_id}}</code>. Бесплатные тестовые монеты без стоимости: пробуйте всё без риска.</p>
+      <ul>
+        <li><a href="{{href:network}}#faucet">Кран</a>: {{s.faucet_amount_kptr}} тестовых KPTR раз в {{s.faucet_cooldown_hours}} часа, и <a href="{{href:network}}#wallet">добавить сеть в Keplr или Leap</a>.</li>
+        <li><a href="{{s.app_trade}}">Биржа</a> и <a href="{{s.app_dex}}">обмен</a>.</li>
+        <li><a href="{{s.app_launchpad}}">Лаунчпад</a> и <a href="{{s.app_tokens}}">выпуск своего токена</a>.</li>
+        <li><a href="{{s.app_explorer}}">Обозреватель блоков</a>.</li>
+        <li><a href="{{href:assistant}}">Коннектор для ИИ-ассистентов</a> и <a href="{{href:agents}}">платежи агентов (x402, MCP)</a>.</li>
+        <li><a href="{{href:index}}#games">Плагины игровой валюты</a> для Unity, Godot и веба.</li>
+        <li><a href="{{href:validators}}">Стать валидатором</a>.</li>
+      </ul>
+      <div class="row"><a class="btn" href="{{href:network}}">Открыть тестовую сеть</a></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0" id="money">
+  <div class="wrap">
+    <div class="callout">
+      <h2 style="margin:0 0 8px;font-size:22px">Настоящие деньги в тестовой сети сейчас</h2>
+      <p>Тестовые KPTR бесплатные и ничего не стоят. Шлюзы стейблкоинов на <a href="{{s.app_buy}}">buy.kaptra.xyz</a> устроены иначе: USDT (Tron, BNB Chain, Solana) и USDC (Base), которые вы вносите, настоящие и приходят в тестовую сеть 1:1 как KUSDT и KUSDC. Шлюзы экспериментальные: вносите только небольшие суммы. При запуске основной сети они переедут туда, а в тестовой останутся только бесплатные монеты из крана. Как перенести балансы, объявим заранее; вывод на свой кошелёк есть на той же странице.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0" id="compare">
+  <div class="wrap">
+    <h2 style="margin-bottom:12px">Сравнение</h2>
+    <p class="lead">Для программ: <a href="/networks.json">networks.json</a>, <a href="/chain.json">chain.json</a> (тестовая сеть).</p>
+    <div class="scroll"><table>
+      <thead><tr><th></th><th>Mainnet</th><th>Testnet</th></tr></thead>
+      <tbody>
+        <tr><td>Статус</td><td>Скоро</td><td>Работает с декабря 2026</td></tr>
+        <tr><td>Chain ID</td><td>{{s.mainnet_chain_id}}</td><td>{{s.chain_id}}</td></tr>
+        <tr><td>KPTR</td><td>Настоящие</td><td>Тестовые, без стоимости</td></tr>
+        <tr><td>Кран</td><td>Нет</td><td>Есть, {{s.faucet_amount_kptr}} KPTR / {{s.faucet_cooldown_hours}} ч</td></tr>
+        <tr><td>Шлюзы USDT и USDC</td><td>Переедут сюда при запуске</td><td>Пока настоящие стейблкоины, небольшие суммы</td></tr>
+        <tr><td>RPC</td><td>Опубликуем при запуске</td><td>{{s.rpc_url}}</td></tr>
+        <tr><td>REST</td><td>Опубликуем при запуске</td><td>{{s.rest_url}}</td></tr>
+        <tr><td>Для чего</td><td>Настоящие платежи и торговля</td><td>Разработка, тесты, прототипы игр и агентов</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0" id="faq">
+  <div class="wrap">
+    <h2 style="margin-bottom:12px">Вопросы</h2>
+    <div class="faq">{{faq}}</div>
+  </div>
+</section>

@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="ru" data-app="tokens" class="kx-wait">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaptra · Выпустить свой токен</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --line: #2a313c; --text: #e6edf3; --muted: #8b949e;
+    --accent: #4f8cff; --ok: #2ea043; --warn: #d29922; --bad: #f85149; --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 18px; margin: 0; }
+  header h1 span { color: var(--muted); font-weight: 400; }
+  main { max-width: 860px; margin: 0 auto; padding: 24px; }
+  nav { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+  nav button { background: none; border: 1px solid var(--line); color: var(--muted); }
+  nav button.active { color: var(--text); border-color: var(--accent); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; margin-bottom: 16px; }
+  .steps { display: flex; gap: 8px; margin-bottom: 16px; color: var(--muted); font-size: 14px; }
+  .steps div { flex: 1; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); }
+  .steps div.on { color: var(--text); border-color: var(--accent); }
+  .steps div.done { color: var(--ok); }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  input, textarea, select { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
+  textarea { min-height: 70px; resize: vertical; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  button { padding: 10px 16px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font: inherit; cursor: pointer; }
+  button.secondary { background: none; color: var(--text); border-color: var(--line); }
+  a.btnlink { padding: 10px 16px; border-radius: 8px; border: 1px solid var(--line); color: var(--text); text-decoration: none; }
+  button.danger { background: none; color: var(--bad); border-color: var(--bad); }
+  button:disabled { opacity: .5; cursor: default; }
+  .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; flex-wrap: wrap; }
+  .choice { display: grid; gap: 8px; }
+  .choice label { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); cursor: pointer; font-size: 15px; }
+  .choice label:has(input:checked) { border-color: var(--accent); }
+  .choice input { width: auto; margin-top: 4px; }
+  .choice small { display: block; color: var(--muted); font-size: 13px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; border: 1px solid; margin: 2px 4px 2px 0; }
+  .badge.ok { color: var(--ok); border-color: var(--ok); }
+  .badge.warn { color: var(--warn); border-color: var(--warn); }
+  .badge.bad { color: var(--bad); border-color: var(--bad); }
+  .badge.kx-ai { color: #c9a7ff; border-color: #c9a7ff; }
+  .cat-filter { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .cat-filter button { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+  .cat-filter button.on { color: var(--text); border-color: var(--accent); }
+  .cat-group h2 { font-size: 18px; margin: 18px 0 4px; }
+  .cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .cat-grid .panel { margin: 0; padding: 14px; }
+  .cat-grid p { margin: 8px 0 0; font-size: 14px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  dl { display: grid; grid-template-columns: 180px 1fr; gap: 6px 12px; margin: 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; word-break: break-all; }
+  .msg { padding: 12px; border-radius: 8px; margin-top: 12px; font-size: 14px; }
+  .msg.error { background: #f8514922; color: #ffa198; }
+  .msg.success { background: #2ea04322; color: #7ee787; }
+  .msg.info { background: #4f8cff22; color: #a5c4ff; }
+  .token { display: flex; gap: 14px; align-items: center; }
+  .token img, .token .logo { width: 44px; height: 44px; border-radius: 50%; background: var(--line); object-fit: cover; flex: none; display: grid; place-items: center; font-weight: 600; }
+  .token h3 { margin: 0; font-size: 16px; }
+  .muted { color: var(--muted); }
+  code { font-size: 13px; }
+  details summary { cursor: pointer; color: var(--muted); }
+  @media (max-width: 640px) { .row { grid-template-columns: 1fr; } dl { grid-template-columns: 1fr; } .steps { flex-direction: column; } }
+</style>
+<link rel="icon" href="https://kaptra.xyz/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&display=swap">
+<link rel="stylesheet" href="kaptra-theme.css">
+<script src="kaptra-i18n.js" defer></script>
+<script src="kaptra-ui.js" defer></script>
+<script src="kaptra-address.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>Kaptra <span>· выпуск токенов</span></h1>
+  <button id="connect">Подключить Keplr</button>
+</header>
+<main>
+  <nav>
+    <button data-tab="create" class="active">Создать токен</button>
+    <button data-tab="catalog">Каталог</button>
+    <button data-tab="mine">Мои токены</button>
+    <button data-tab="check">Проверить токен</button>
+    <button data-tab="settings">Сеть</button>
+  </nav>
+
+  <!-- ============================================================ create -->
+  <section id="tab-create">
+    <div class="steps"><div id="s1" class="on">1. Описание</div><div id="s2">2. Количество</div><div id="s3">3. Проверка и выпуск</div></div>
+    <div class="hint" style="margin:-6px 0 14px">Новые токены проходят проверку Kaptra перед выпуском: так мы отсекаем подделки известных брендов и откровенный скам. Проверенные токены получают отметку «проверен Kaptra» на наших сайтах.</div>
+
+    <div class="panel" id="step1">
+      <div class="row">
+        <div><label for="name">Название</label><input id="name" maxlength="64" placeholder="Coffee Coin"></div>
+        <div><label for="symbol">Тикер</label><input id="symbol" maxlength="12" placeholder="COFFEE" style="text-transform:uppercase">
+          <div class="hint">2–12 латинских букв и цифр, уникален в сети</div></div>
+      </div>
+      <label for="description">Описание проекта</label>
+      <textarea id="description" maxlength="512" placeholder="Что за проект и для чего нужен токен"></textarea>
+      <div class="row">
+        <div><label for="uri">Сайт проекта</label><input id="uri" maxlength="256" placeholder="https://…">
+          <div class="hint">Обязательно: по нему проверяем, что проект настоящий</div></div>
+        <div><label for="logo">Логотип</label><input id="logo" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+          <div class="hint">PNG, JPEG, WebP или GIF</div></div>
+      </div>
+      <label for="contact">Как с вами связаться (необязательно)</label>
+      <input id="contact" maxlength="200" placeholder="e-mail, Telegram или Discord">
+      <details style="margin-top:12px"><summary>Дополнительно</summary>
+        <div class="row">
+          <div><label for="subdenom">Короткое имя в адресе токена</label><input id="subdenom" maxlength="44" placeholder="coffee">
+            <div class="hint">По умолчанию тикер маленькими буквами</div></div>
+          <div><label for="decimals">Знаков после запятой</label><input id="decimals" type="number" min="0" max="18" value="6">
+            <div class="hint">Нельзя изменить после выпуска</div></div>
+        </div>
+      </details>
+      <div class="actions"><button id="next1">Далее</button></div>
+    </div>
+
+    <div class="panel" id="step2" hidden>
+      <label for="initial">Сколько выпустить сразу (придёт на ваш адрес)</label>
+      <input id="initial" inputmode="decimal" placeholder="1 000 000">
+      <label>Запас токена</label>
+      <div class="choice">
+        <label><input type="radio" name="supply" value="fixed" checked>
+          <span><b>Фиксированный</b> — рекомендуется<small>Эмиссия замораживается навсегда сразу после выпуска. Держатели видят отметку «эмиссия заморожена» и знают, что никто не напечатает ещё.</small></span></label>
+        <label><input type="radio" name="supply" value="capped">
+          <span><b>С пределом</b><small>Можно допечатывать, но общий запас никогда не превысит предел. Позже эмиссию можно заморозить.</small></span></label>
+        <label><input type="radio" name="supply" value="open">
+          <span><b>Без предела</b><small>Вы можете печатать сколько угодно. Держатели увидят предупреждение.</small></span></label>
+      </div>
+      <div id="maxWrap" hidden><label for="max">Предел общего запаса</label><input id="max" inputmode="decimal" placeholder="10 000 000"></div>
+      <div class="actions"><button class="secondary" id="back2">Назад</button><button id="next2">Далее</button></div>
+    </div>
+
+    <div class="panel" id="step3" hidden>
+      <div id="review"></div>
+      <div id="reviewState"></div>
+      <div class="actions"><button class="secondary" id="back3">Назад</button><button class="secondary" id="apply">Отправить на проверку</button><button id="create" disabled>Выпустить токен</button></div>
+      <div id="createMsg"></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ catalog -->
+  <section id="tab-catalog" hidden>
+    <div class="hint" style="margin:-6px 0 14px">Токены, прошедшие проверку Kaptra. «Made by AI» значит, что токен выпустил ИИ-агент сам, без человека: он подал заявку через API проверки или его адрес в сети — ключ агента с бюджетом от владельца. Остальные выпустили люди через наши страницы.</div>
+    <div class="cat-filter"><button data-f="all" class="on">Все</button><button data-f="ai">Made by AI</button><button data-f="human">Made by human</button></div>
+    <div id="catalog" class="muted">Загрузка…</div>
+    <div class="panel" style="margin-top:16px"><h3 style="margin-top:0">Для ИИ-агентов</h3>
+      <p class="muted" style="margin:0">Агент может выпустить токен сам: MCP-кошелёк <code>kaptra-mcp</code> (команды kaptra_token_review и kaptra_create_token) или библиотека <code>kaptra-agent</code>. Сначала заявка на проверку, затем выпуск с оплатой комиссии из своего кошелька или из бюджета владельца. Описание API: <a id="catApi" href="#" target="_blank" rel="noopener">/api/review/</a></p></div>
+  </section>
+
+  <!-- ============================================================ mine -->
+  <section id="tab-mine" hidden>
+    <div id="mineList"><div class="panel muted">Подключите Keplr, чтобы увидеть свои токены.</div></div>
+  </section>
+
+  <!-- ============================================================ check -->
+  <section id="tab-check" hidden>
+    <div class="panel">
+      <label for="lookup">Тикер или адрес токена (factory/…)</label>
+      <div style="display:flex;gap:8px"><input id="lookup" placeholder="COFFEE"><button id="lookupBtn">Проверить</button></div>
+    </div>
+    <div id="lookupResult"></div>
+    <div class="panel"><h3 style="margin-top:0">Последние токены</h3><div id="recent" class="muted">Загрузка…</div></div>
+  </section>
+
+  <!-- ============================================================ settings -->
+  <section id="tab-settings" hidden>
+    <div class="panel">
+      <div class="row">
+        <div><label for="cfgChain">ID сети</label><input id="cfgChain"></div>
+        <div><label for="cfgName">Название в Keplr</label><input id="cfgName"></div>
+      </div>
+      <label for="cfgRest">REST (API узла)</label><input id="cfgRest">
+      <label for="cfgRpc">RPC</label><input id="cfgRpc">
+      <label for="cfgDex">Адрес биржи Kaptra</label><input id="cfgDex">
+      <div class="hint">Для локальной сети узел нужно запустить с разрешённым CORS: <code>kaptrad start --api.enable --api.enabled-unsafe-cors</code> (так делает scripts/single-node.sh).</div>
+      <div class="actions"><button id="cfgSave">Сохранить</button></div>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+import { Client, Msgs, sendTx, toBase, fromBase, fromB64 } from './kaptra-tx.js';
+import { ReviewApi, DEFAULT_REVIEW, stateOf, badge, reviewedLogo, statusBox, logoData, madeByBadge } from './kaptra-review.js';
+
+// ---------------------------------------------------------------- config
+const DEFAULTS = { chainId: 'kaptra-local-1', chainName: 'Kaptra Local', rest: 'http://localhost:1317', rpc: 'http://localhost:26657', dex: 'http://localhost:8081', review: DEFAULT_REVIEW };
+const dexLink = (denom) => `${cfg.dex.replace(/\/$/, '')}/?list=${encodeURIComponent(denom)}`;
+const qs = new URLSearchParams(location.search);
+let cfg = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('kaptra-tf-cfg') || '{}') };
+// node and service addresses from the link only on a developer's own computer: on the
+// real site a link like ?api=https://evil… would show a fake market and have people
+// sign real trades against it
+if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) for (const k of Object.keys(DEFAULTS)) if (qs.get(k)) cfg[k] = qs.get(k);
+const chain = () => ({ chainId: cfg.chainId, feeDenom: 'ukptr', gasPrice: 0.005 });
+let client = new Client(cfg.rest);
+const review = new ReviewApi(cfg.review);
+let listed = null; // verified and blocked tokens on Kaptra's sites
+review.list().then((l) => { listed = l; });
+let params = null;
+let fee = null; // { options, usd_fee, kptr_market_price, legacy }
+let feeDenom = ''; // the currency the creator pays the fee in
+let wallet = null; // { address, pubKey, signDirect }
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const show = (el, html, kind = 'info') => { el.innerHTML = html ? `<div class="msg ${kind}">${html}</div>` : ''; };
+const kptr = (coins) => (coins || []).map((c) => c.denom === 'ukptr' ? `${fromBase(c.amount, 6)} KPTR` : `${c.amount} ${c.denom}`).join(' + ') || 'бесплатно';
+
+// ---------------------------------------------------------------- tabs
+document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('active', x === b));
+  document.querySelectorAll('main > section').forEach((s) => s.hidden = s.id !== 'tab-' + b.dataset.tab);
+  if (b.dataset.tab === 'mine') loadMine();
+  if (b.dataset.tab === 'check') loadRecent();
+  if (b.dataset.tab === 'catalog') loadCatalog();
+  history.replaceState(null, '', b.dataset.tab === 'create' ? location.pathname + location.search : '#' + b.dataset.tab);
+});
+// a link such as tokens.kaptra.xyz/#catalog (or #catalog-ai) opens that tab
+addEventListener('DOMContentLoaded', () => {
+  const [tab, f] = location.hash.slice(1).split('-');
+  if (f) catFilter = ['ai', 'human'].includes(f) ? f : 'all';
+  document.querySelector(`nav button[data-tab="${CSS.escape(tab || '')}"]`)?.click();
+});
+
+// ---------------------------------------------------------------- catalog: Made by AI / Made by human
+let catFilter = 'all';
+document.querySelectorAll('.cat-filter button').forEach((b) => b.onclick = () => { catFilter = b.dataset.f; loadCatalog(); });
+function catCard(t) {
+  const lg = t.logo ? `<img src="${esc(t.logo)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">` : `<div class="logo">${esc((t.symbol || '?').slice(0, 2))}</div>`;
+  const site = /^https?:\/\//i.test(t.website || '') ? ` · <a href="${esc(t.website)}" target="_blank" rel="noopener nofollow">сайт</a>` : '';
+  return `<div class="panel"><div class="token">${lg}<div><h3><a href="#" data-d="${esc(t.denom)}" style="color:var(--text)">${esc(t.symbol)}</a> · ${esc(t.name)}</h3>
+    <div>${badge(t.status)}${madeByBadge(t)}</div></div></div>
+    ${t.description ? `<p class="muted">${esc(t.description)}</p>` : ''}
+    <div class="hint"><code style="font-size:11px;word-break:break-all">${esc(t.denom)}</code>${site}</div></div>`;
+}
+async function loadCatalog() {
+  document.querySelectorAll('.cat-filter button').forEach((b) => b.classList.toggle('on', b.dataset.f === catFilter));
+  $('catApi').href = cfg.review.replace(/\/$/, '') + '/api/review/';
+  const el = $('catalog');
+  listed = await review.list(true);
+  if (listed.offline) { el.innerHTML = '<div class="panel muted">Проверка токенов временно недоступна.</div>'; return; }
+  const toks = (listed.tokens || []).filter((t) => t.status !== 'blocked');
+  const group = (kind, title) => {
+    const list = toks.filter((t) => (t.made_by || 'human') === kind).sort((a, b) => String(b.added || '').localeCompare(String(a.added || '')));
+    return `<div class="cat-group"><h2>${title} <span class="muted" style="font-size:14px">${list.length}</span></h2>
+      ${list.length ? `<div class="cat-grid">${list.map(catCard).join('')}</div>` : '<div class="muted">Пока нет токенов.</div>'}</div>`;
+  };
+  el.classList.remove('muted');
+  el.innerHTML = (catFilter !== 'human' ? group('ai', 'Made by AI') : '') + (catFilter !== 'ai' ? group('human', 'Made by human') : '');
+  el.querySelectorAll('a[data-d]').forEach((a) => a.onclick = (e) => {
+    e.preventDefault(); $('lookup').value = a.dataset.d; document.querySelector('nav button[data-tab="check"]').click(); $('lookupBtn').click();
+  });
+}
+
+// ---------------------------------------------------------------- settings
+$('cfgChain').value = cfg.chainId; $('cfgName').value = cfg.chainName; $('cfgRest').value = cfg.rest; $('cfgRpc').value = cfg.rpc; $('cfgDex').value = cfg.dex;
+$('cfgSave').onclick = () => {
+  cfg = { chainId: $('cfgChain').value.trim(), chainName: $('cfgName').value.trim(), rest: $('cfgRest').value.trim(), rpc: $('cfgRpc').value.trim(), dex: $('cfgDex').value.trim() };
+  localStorage.setItem('kaptra-tf-cfg', JSON.stringify(cfg));
+  location.reload();
+};
+
+// ---------------------------------------------------------------- keplr
+function chainInfo() {
+  const kptrCur = { coinDenom: 'KPTR', coinMinimalDenom: 'ukptr', coinDecimals: 6 };
+  return {
+    chainId: cfg.chainId, chainName: cfg.chainName, rpc: cfg.rpc, rest: cfg.rest,
+    bip44: { coinType: 118 },
+    bech32Config: { bech32PrefixAccAddr: 'kptr', bech32PrefixAccPub: 'kptrpub', bech32PrefixValAddr: 'kptrvaloper',
+      bech32PrefixValPub: 'kptrvaloperpub', bech32PrefixConsAddr: 'kptrvalcons', bech32PrefixConsPub: 'kptrvalconspub' },
+    currencies: [kptrCur],
+    feeCurrencies: [{ ...kptrCur, gasPriceStep: { low: 0.0025, average: 0.005, high: 0.01 } }],
+    stakeCurrency: kptrCur,
+  };
+}
+
+async function connect() {
+  if (!window.keplr) {
+    alertBox('Keplr не найден. Установите расширение Keplr (keplr.app) и обновите страницу.');
+    return;
+  }
+  try {
+    await window.keplr.experimentalSuggestChain(chainInfo());
+    await window.keplr.enable(cfg.chainId);
+    const key = await window.keplr.getKey(cfg.chainId);
+    if (key.isNanoLedger) alertBox('Ledger пока не поддерживается этой страницей (нужна подпись SIGN_MODE_DIRECT).');
+    wallet = {
+      address: key.bech32Address,
+      pubKey: key.pubKey,
+      async signDirect(doc) {
+        const r = await window.keplr.signDirect(cfg.chainId, key.bech32Address, {
+          bodyBytes: doc.bodyBytes, authInfoBytes: doc.authInfoBytes, chainId: doc.chainId, accountNumber: BigInt(doc.accountNumber),
+        });
+        return { bodyBytes: r.signed.bodyBytes, authInfoBytes: r.signed.authInfoBytes, signature: fromB64(r.signature.signature) };
+      },
+    };
+    $('connect').classList.add('secondary');
+    showAddress(key.bech32Address);
+    if (!$('step3').hidden) refreshReview();
+  } catch (e) {
+    alertBox('Не удалось подключить Keplr: ' + esc(e.message));
+  }
+}
+// connected: the button shows the short address and copies the full one (apps/shared/kaptra-ui.js)
+function showAddress(a) {
+  if (window.KaptraUI) return window.KaptraUI.wallet($('connect'), a);
+  $('connect').textContent = a.slice(0, 10) + '…' + a.slice(-6);
+}
+$('connect').onclick = connect;
+window.addEventListener('keplr_keystorechange', () => wallet && connect());
+
+function alertBox(html) {
+  const box = document.createElement('div');
+  box.className = 'panel';
+  box.innerHTML = `<div class="msg error" style="margin:0">${html}</div>`;
+  document.querySelector('main').prepend(box);
+  setTimeout(() => box.remove(), 8000);
+}
+
+// ---------------------------------------------------------------- create wizard
+const steps = ['step1', 'step2', 'step3'];
+function go(n) {
+  steps.forEach((s, i) => { $(s).hidden = i !== n; $('s' + (i + 1)).className = i === n ? 'on' : i < n ? 'done' : ''; });
+}
+$('symbol').oninput = () => { $('symbol').value = $('symbol').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+const supplyMode = () => document.querySelector('input[name=supply]:checked').value;
+document.querySelectorAll('input[name=supply]').forEach((r) => r.onchange = () => { $('maxWrap').hidden = supplyMode() !== 'capped'; });
+
+function readForm() {
+  const name = $('name').value.trim();
+  const symbol = $('symbol').value.trim();
+  const subdenom = ($('subdenom').value.trim() || symbol.toLowerCase());
+  const decimals = Number($('decimals').value);
+  const description = $('description').value.trim();
+  let uri = $('uri').value.trim();
+  if (uri && !/^[a-z]+:\/\//i.test(uri)) uri = 'https://' + uri;
+  if (!name) throw new Error('Укажите название');
+  if (!/^[A-Z][A-Z0-9]{1,11}$/.test(symbol)) throw new Error('Тикер: 2–12 латинских букв и цифр, начинается с буквы');
+  if (!/^[a-zA-Z0-9.]{3,44}$/.test(subdenom)) throw new Error('Короткое имя: 3–44 латинских букв, цифр или точек');
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) throw new Error('Знаков после запятой: от 0 до 18');
+  if (!uri) throw new Error('Укажите сайт проекта');
+  if (!/^https:\/\/[^\s/]+\.[^\s]+$/.test(uri)) throw new Error('Сайт: адрес вида https://example.com');
+  if (description.length < 20) throw new Error('Опишите проект хотя бы в паре предложений');
+  if (params?.reserved_symbols?.some((s) => s.toUpperCase() === symbol)) throw new Error(`Тикер ${symbol} зарезервирован, чтобы никто не выдавал себя за известный актив`);
+  return { name, symbol, subdenom, decimals, description, uri, contact: $('contact').value.trim() };
+}
+function readSupply(f) {
+  const mode = supplyMode();
+  const initial = toBase($('initial').value || '0', f.decimals);
+  let max = '0';
+  if (mode === 'capped') {
+    max = toBase($('max').value, f.decimals);
+    if (BigInt(max) <= 0n) throw new Error('Укажите предел');
+    if (BigInt(initial) > BigInt(max)) throw new Error('Сразу нельзя выпустить больше предела');
+  }
+  if (mode === 'fixed' && BigInt(initial) <= 0n) throw new Error('Для фиксированного запаса укажите, сколько выпустить');
+  return { mode, initial, max };
+}
+
+const formMsg = (panel, text) => {
+  let el = panel.querySelector('.formerr');
+  if (!el) { el = document.createElement('div'); el.className = 'formerr'; panel.appendChild(el); }
+  show(el, text ? esc(text) : '', 'error');
+};
+
+$('next1').onclick = async () => {
+  try {
+    const f = readForm();
+    try { await client.token(f.symbol); throw new Error(`Тикер ${f.symbol} уже занят другим токеном`); }
+    catch (e) { if (/уже занят/.test(e.message)) throw e; }
+    formMsg($('step1'), ''); go(1);
+  } catch (e) { formMsg($('step1'), e.message); }
+};
+$('back2').onclick = () => go(0);
+$('back3').onclick = () => go(1);
+$('next2').onclick = async () => {
+  try {
+    const f = readForm(); const s = readSupply(f);
+    formMsg($('step2'), '');
+    const addr = wallet?.address || '(ваш адрес)';
+    const modeText = { fixed: '<span class="badge ok">эмиссия заморожена навсегда</span>',
+      capped: '<span class="badge warn">можно допечатать до предела</span>',
+      open: '<span class="badge bad">без предела, можно печатать сколько угодно</span>' }[s.mode];
+    $('review').innerHTML = `
+      <div class="token" style="margin-bottom:16px">${$('logo').files[0] ? `<img src="${URL.createObjectURL($('logo').files[0])}" alt="">` : logo('', f.symbol)}<div><h3>${esc(f.name)} · ${esc(f.symbol)}</h3><div class="muted">${esc(f.description)}</div></div></div>
+      <dl>
+        <dt>Адрес токена</dt><dd><code>factory/${esc(addr)}/${esc(f.subdenom)}</code></dd>
+        <dt>Выпуск сейчас</dt><dd>${fromBase(s.initial, f.decimals)} ${esc(f.symbol)}</dd>
+        <dt>Запас</dt><dd>${modeText}${s.mode === 'capped' ? ` предел ${fromBase(s.max, f.decimals)}` : ''}</dd>
+        <dt>Знаков после запятой</dt><dd>${f.decimals}</dd>
+        <dt>Комиссия за создание</dt><dd>${feeChoice()}</dd>
+      </dl>`;
+    document.querySelectorAll('input[name=feeDenom]').forEach((r) => r.onchange = () => { feeDenom = r.value; });
+    show($('createMsg'), '');
+    go(2);
+    refreshReview();
+  } catch (e) { formMsg($('step2'), e.message); }
+};
+
+// ---------------------------------------------------------------- review before issuing
+let approved = false, stopWatch = null;
+function reviewState(v) {
+  const b = statusBox(v);
+  show($('reviewState'), b.html, b.kind);
+  approved = v?.status === 'approved';
+  $('create').disabled = !approved;
+  $('apply').hidden = approved || v?.status === 'checking' || v?.status === 'pending';
+  $('apply').textContent = v?.status === 'rejected' ? 'Отправить заново' : 'Отправить на проверку';
+}
+async function refreshReview() {
+  if (stopWatch) { stopWatch(); stopWatch = null; }
+  if (!wallet) { reviewState(null); show($('createMsg'), 'Для проверки и выпуска подключите Keplr (кнопка вверху).'); return; }
+  try {
+    const f = readForm();
+    const v = await review.status(wallet.address, f.symbol);
+    if (v.status === 'approved' && v.name !== f.name && !v.official) {
+      reviewState({ status: 'none' });
+      show($('reviewState'), 'Название изменилось после проверки. Отправьте заявку заново.', 'info');
+      return;
+    }
+    reviewState(v);
+    if (v.status === 'checking' || v.status === 'pending') stopWatch = review.watch(v.id, reviewState, { every: v.status === 'pending' ? 30000 : 4000, max: 200 });
+  } catch (e) { reviewState({ status: 'error', error: e.message }); }
+}
+$('apply').onclick = async () => {
+  if (!wallet) { await connect(); if (!wallet) return; }
+  const btn = $('apply'); btn.disabled = true;
+  try {
+    const f = readForm();
+    const logo = await logoData($('logo').files[0]);
+    show($('createMsg'), '');
+    const v = await review.apply({ kind: 'token', owner: wallet.address, name: f.name, symbol: f.symbol, description: f.description, website: f.uri, contact: f.contact, logo });
+    reviewState(v);
+    if (stopWatch) stopWatch();
+    stopWatch = review.watch(v.id, (x) => { reviewState(x); if (x.status === 'pending' && stopWatch) { stopWatch(); stopWatch = review.watch(x.id, reviewState, { every: 30000, max: 200 }); } });
+  } catch (e) { show($('createMsg'), esc(e.message), 'error'); }
+  finally { btn.disabled = false; }
+};
+
+$('create').onclick = async () => {
+  if (!wallet) { await connect(); if (!wallet) return; }
+  if (!approved) { refreshReview(); return; }
+  const btn = $('create'); btn.disabled = true;
+  try {
+    const f = readForm(); const s = readSupply(f);
+    show($('createMsg'), 'Подтвердите транзакцию в Keplr…');
+    const res = await sendTx(client, chain(), wallet, [Msgs.createDenom({
+      sender: wallet.address, subdenom: f.subdenom, name: f.name, symbol: f.symbol, description: f.description, uri: f.uri,
+      decimals: f.decimals, initialSupply: s.initial, maxSupply: s.max, fixedSupply: s.mode === 'fixed',
+      // only a chain with v9-usd-fee knows field 11; KPTR is the default there too
+      feeDenom: fee && !fee.legacy && feeDenom !== 'ukptr' ? feeDenom : '',
+    })]);
+    const denom = `factory/${wallet.address}/${f.subdenom}`;
+    review.list(true).then((l) => { listed = l; });
+    show($('createMsg'), `Готово! Токен <b>${esc(f.symbol)}</b> выпущен в блоке ${res.height}. Отметка «проверен Kaptra» появится в течение минуты.<br>Адрес токена: <code>${esc(denom)}</code><br><a href="${esc(dexLink(denom))}" target="_blank" rel="noopener" style="color:inherit"><b>Разместить на бирже Kaptra →</b></a>`, 'success');
+  } catch (e) {
+    show($('createMsg'), esc(friendly(e.message)), 'error');
+  } finally { btn.disabled = !approved; }
+};
+
+// ---------------------------------------------------------------- creation fee
+// Since v9-usd-fee the fee is in dollars ($10): pay it in USDC / USDT 1:1 or
+// in KPTR at the market price (a fixed amount while KPTR has no deep market).
+// gateway tokens (factory/<gateway>/kusdc, kusdt) keep their own tickers, so they are not confused with the test USDC
+const feeSymbol = (denom) => denom === 'ukptr' ? 'KPTR' : /^factory\/.+\/(kusd[ct])$/i.test(denom) ? denom.split('/').pop().toUpperCase() : /usdt$/i.test(denom) ? 'USDT' : /usdc$/i.test(denom) ? 'USDC' : denom;
+const feeAmount = (c) => `${fromBase(c.amount, 6)} ${feeSymbol(c.denom)}`;
+function feeChoice() {
+  const opts = [...(fee?.options || params?.denom_creation_fee || [])].sort((a, b) => (a.denom === 'ukptr') - (b.denom === 'ukptr'));
+  if (!opts.length) return 'бесплатно';
+  if (!fee || fee.legacy || !Number(fee.usd_fee)) return `<b>${kptr(opts)}</b> ${params && Number(params.fee_burn_ratio) === 1 ? '(сжигается полностью)' : ''} + плата за газ`;
+  if (!opts.some((c) => c.denom === feeDenom)) feeDenom = (opts.find((c) => c.denom !== 'ukptr') || opts[0]).denom;
+  const radios = opts.map((c) => `<label style="display:flex;gap:8px;align-items:baseline;font-weight:normal;margin:6px 0;cursor:pointer"><input type="radio" name="feeDenom" value="${esc(c.denom)}" ${c.denom === feeDenom ? 'checked' : ''} style="width:auto;margin:0;flex:none"><span><b>${esc(feeAmount(c))}</b> ${c.denom === 'ukptr'
+    ? (fee.kptr_market_price ? '(по рыночному курсу, сжигается)' : '(фиксированная сумма, пока у KPTR нет рыночного курса, сжигается)')
+    : '(половина в казну, половина на выкуп и сжигание KPTR)'}</span></label>`).join('');
+  return `<b>$${esc(fromBase(fee.usd_fee, 6))}</b>, на выбор:${radios}<span class="muted">+ плата за газ в KPTR</span>`;
+}
+
+function friendly(m) {
+  if (/insufficient funds|creation fee/i.test(m)) return 'Не хватает средств на комиссию за создание и газ. ' + m;
+  if (/Request rejected/i.test(m)) return 'Вы отклонили транзакцию в Keplr.';
+  if (/Failed to fetch/i.test(m)) return `Узел ${cfg.rest} недоступен (или не разрешён CORS). Проверьте вкладку «Сеть».`;
+  return m;
+}
+
+// ---------------------------------------------------------------- token cards
+function logo(uri, symbol, denom) {
+  const reviewed = denom && reviewedLogo(listed, denom);
+  if (reviewed) return `<img src="${esc(reviewed)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`;
+  if (uri && /^https:\/\/.+\.(png|jpe?g|svg|webp|gif)(\?.*)?$/i.test(uri)) return `<img src="${esc(uri)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`;
+  return `<div class="logo">${esc((symbol || '?').slice(0, 2))}</div>`;
+}
+function badges(t) {
+  const b = [badge(stateOf(listed, t.info.denom)), madeByBadge(listed?.byDenom.get(t.info.denom))];
+  if (t.info.minting_disabled) b.push('<span class="badge ok">эмиссия заморожена</span>');
+  else if (t.admin_renounced) b.push('<span class="badge ok">новых токенов не будет: админ отказался от прав</span>');
+  else if (t.info.max_supply !== '0') b.push('<span class="badge warn">можно допечатать до предела</span>');
+  else b.push('<span class="badge bad">админ может печатать без предела</span>');
+  b.push(t.admin_renounced ? '<span class="badge ok">админ отказался от прав</span>' : '<span class="badge warn">есть админ</span>');
+  return b.join('');
+}
+function card(t, actions = '') {
+  const d = t.decimals || 0;
+  return `<div class="panel">
+    <div class="token">${logo(t.uri, t.symbol, t.info.denom)}<div><h3>${esc(t.name)} · ${esc(t.symbol)}</h3><div>${badges(t)}</div></div></div>
+    <p class="muted">${esc(t.description)}</p>
+    <dl>
+      <dt>Адрес токена</dt><dd><code>${esc(t.info.denom)}</code></dd>
+      <dt>Запас сейчас</dt><dd>${fromBase(t.supply, d)}</dd>
+      <dt>Предел</dt><dd>${t.info.max_supply === '0' ? 'нет' : fromBase(t.info.max_supply, d)}</dd>
+      <dt>Создатель</dt><dd><code>${esc(t.info.creator)}</code></dd>
+      <dt>Админ</dt><dd>${t.info.admin ? `<code>${esc(t.info.admin)}</code>` : 'нет (отказался)'}</dd>
+      <dt>Создан в блоке</dt><dd>${esc(t.info.created_height)}</dd>
+    </dl>${actions}</div>`;
+}
+
+// ---------------------------------------------------------------- check
+$('lookupBtn').onclick = async () => {
+  const q = $('lookup').value.trim();
+  if (!q) return;
+  try { listed = await review.list(); $('lookupResult').innerHTML = card(await client.token(q)); }
+  catch (e) { $('lookupResult').innerHTML = `<div class="panel"><div class="msg error" style="margin:0">Токен не найден: ${esc(q)}</div></div>`; }
+};
+$('lookup').onkeydown = (e) => { if (e.key === 'Enter') $('lookupBtn').click(); };
+async function loadRecent() {
+  try {
+    const [r, l] = await Promise.all([client.tokens({ limit: 40 }), review.list()]); listed = l;
+    $('recent').innerHTML = (r.tokens || []).filter((t) => stateOf(listed, t.info.denom) !== 'blocked').slice(0, 20).map((t) =>
+      `<div style="padding:6px 0;border-bottom:1px solid var(--line)"><a href="#" data-d="${esc(t.info.denom)}" style="color:var(--text)"><b>${esc(t.symbol)}</b> ${esc(t.name)}</a> ${badges(t)}</div>`).join('') || 'Пока нет токенов.';
+    $('recent').querySelectorAll('a').forEach((a) => a.onclick = (e) => { e.preventDefault(); $('lookup').value = a.dataset.d; $('lookupBtn').click(); });
+  } catch (e) { $('recent').textContent = friendly(e.message); }
+}
+
+// ---------------------------------------------------------------- mine
+async function loadMine() {
+  if (!wallet) return;
+  const el = $('mineList');
+  try {
+    const [r, l] = await Promise.all([client.tokens({ creator: wallet.address, limit: 200 }), review.list(true)]); listed = l;
+    const toks = r.tokens || [];
+    if (!toks.length) { el.innerHTML = '<div class="panel muted">У вас пока нет токенов.</div>'; return; }
+    el.innerHTML = toks.map((t, i) => {
+      const admin = t.info.admin === wallet.address;
+      const canMint = admin && !t.info.minting_disabled;
+      const acts = `<div class="actions">
+        ${canMint ? `<button class="secondary" data-a="mint" data-i="${i}">Допечатать</button>` : ''}
+        <a class="btnlink" href="${esc(dexLink(t.info.denom))}" target="_blank" rel="noopener">Разместить на бирже</a>
+        <button class="secondary" data-a="burn" data-i="${i}">Сжечь свои</button>
+        ${canMint ? `<button class="danger" data-a="freeze" data-i="${i}">Заморозить эмиссию навсегда</button>` : ''}
+        ${admin ? `<button class="danger" data-a="renounce" data-i="${i}">Отказаться от прав админа</button>` : ''}
+      </div>${stateOf(listed, t.info.denom) === 'unverified' ? verifyForm(i) : ''}<div class="actmsg"></div>`;
+      return card(t, acts);
+    }).join('');
+    el.querySelectorAll('button[data-a]').forEach((b) => b.onclick = () => act(b, toks[b.dataset.i]));
+    el.querySelectorAll('button[data-verify]').forEach((b) => b.onclick = () => verifyMine(b, toks[b.dataset.verify]));
+    toks.forEach((t, i) => stateOf(listed, t.info.denom) === 'unverified' && review.status(wallet.address, t.symbol).then((v) => {
+      const box = el.querySelector(`[data-vstate="${i}"]`); if (box && v.status !== 'none') { const s = statusBox(v); show(box, s.html, s.kind); }
+    }).catch(() => {}));
+  } catch (e) { el.innerHTML = `<div class="panel"><div class="msg error" style="margin:0">${esc(friendly(e.message))}</div></div>`; }
+}
+
+// tokens issued before the review existed (or with the command line) can apply for the mark too
+function verifyForm(i) {
+  return `<details style="margin-top:12px"><summary>Получить отметку «проверен Kaptra»</summary>
+    <div class="row"><div><label>Сайт проекта</label><input data-vsite="${i}" placeholder="https://…"></div>
+      <div><label>Логотип</label><input data-vlogo="${i}" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></div></div>
+    <label>Как с вами связаться (необязательно)</label><input data-vcontact="${i}" placeholder="e-mail, Telegram или Discord">
+    <div class="actions"><button class="secondary" data-verify="${i}">Отправить на проверку</button></div><div data-vstate="${i}"></div></details>`;
+}
+async function verifyMine(btn, t) {
+  const i = btn.dataset.verify; const box = document.querySelector(`[data-vstate="${i}"]`);
+  btn.disabled = true;
+  try {
+    let site = document.querySelector(`[data-vsite="${i}"]`).value.trim();
+    if (site && !/^https?:\/\//i.test(site)) site = 'https://' + site;
+    const logo = await logoData(document.querySelector(`[data-vlogo="${i}"]`).files[0]);
+    const v = await review.apply({ kind: 'token', owner: wallet.address, name: t.name, symbol: t.symbol, description: t.description, website: site || (/^https:/.test(t.uri) ? t.uri : ''),
+      contact: document.querySelector(`[data-vcontact="${i}"]`).value.trim(), logo });
+    review.watch(v.id, (x) => { const s = statusBox(x); show(box, s.html, s.kind); if (x.status === 'approved') setTimeout(loadMine, 35000); });
+  } catch (e) { show(box, esc(e.message), 'error'); }
+  finally { btn.disabled = false; }
+}
+
+async function act(btn, t) {
+  const out = btn.closest('.panel').querySelector('.actmsg');
+  const d = t.decimals || 0; const denom = t.info.denom; const sender = wallet.address;
+  let m, mintTo = '';
+  try {
+    switch (btn.dataset.a) {
+      case 'mint': {
+        const v = prompt(`Сколько ${t.symbol} допечатать?`); if (!v) return;
+        const to = (prompt('На какой адрес? (пусто — на ваш)') || '').trim().toLowerCase();
+        if (to && to !== sender) {
+          const K = window.KaptraAddress, bad = await K.check('kaptra', to);
+          if (bad) { show(out, esc(bad), 'error'); return; }
+          const unused = await client.get('/cosmos/auth/v1beta1/accounts/' + to).then(() => false, (e) => /not found|404/i.test(e.message));
+          if (!(await K.confirm({ title: K.t.mintTitle, network: 'kaptra', from: sender, address: to, unused, rows: [[K.t.amount, v + ' ' + t.symbol]] }))) return;
+        }
+        mintTo = to;
+        m = Msgs.mint({ sender, denom, amount: toBase(v, d), mintTo: to }); break;
+      }
+      case 'burn': {
+        const v = prompt(`Сколько ${t.symbol} сжечь со своего баланса?`); if (!v) return;
+        m = Msgs.burn({ sender, denom, amount: toBase(v, d) }); break;
+      }
+      case 'freeze':
+        if (!confirm(`Заморозить эмиссию ${t.symbol} навсегда? Отменить будет нельзя.`)) return;
+        m = Msgs.disableMinting({ sender, denom }); break;
+      case 'renounce':
+        if (!confirm(`Отказаться от прав админа ${t.symbol} навсегда? Никто больше не сможет печатать токен и менять его описание.`)) return;
+        m = Msgs.changeAdmin({ sender, denom, newAdmin: '' }); break;
+    }
+    show(out, 'Подтвердите транзакцию в Keplr…');
+    await sendTx(client, chain(), wallet, [m]);
+    if (mintTo && mintTo !== sender && window.KaptraAddress) window.KaptraAddress.remember(sender, 'kaptra', mintTo);
+    show(out, 'Готово.', 'success');
+    setTimeout(loadMine, 800);
+  } catch (e) { show(out, esc(friendly(e.message)), 'error'); }
+}
+
+// ---------------------------------------------------------------- start
+client.params().then((p) => { params = p; }).catch((e) => alertBox(esc(friendly(e.message))));
+client.creationFee().then((f) => { fee = f; }).catch(() => {});
+</script>
+</body>
+</html>

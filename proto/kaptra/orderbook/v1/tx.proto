@@ -1,0 +1,120 @@
+syntax = "proto3";
+package kaptra.orderbook.v1;
+
+import "amino/amino.proto";
+import "cosmos/msg/v1/msg.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "kaptra/orderbook/v1/orderbook.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/orderbook/types";
+
+// Msg defines the order book Msg service.
+service Msg {
+  option (cosmos.msg.v1.service) = true;
+
+  // PlaceOrder places a limit order. It trades at once against the best
+  // opposite orders (at their prices), and the rest rests in the book (GTC),
+  // is returned (IOC) or the order is refused (POST_ONLY).
+  rpc PlaceOrder(MsgPlaceOrder) returns (MsgPlaceOrderResponse);
+  // CancelOrders cancels resting orders of the sender and returns the escrow.
+  rpc CancelOrders(MsgCancelOrders) returns (MsgCancelOrdersResponse);
+  // PlaceStopOrder escrows a stop order (stop-loss / take-profit) that turns
+  // into an order when the last trade price reaches its trigger.
+  rpc PlaceStopOrder(MsgPlaceStopOrder) returns (MsgPlaceStopOrderResponse);
+  // CancelStopOrders cancels waiting stop orders and returns their escrow.
+  rpc CancelStopOrders(MsgCancelStopOrders) returns (MsgCancelStopOrdersResponse);
+  // UpdateParams updates the module parameters. Only governance may call it.
+  rpc UpdateParams(MsgUpdateParams) returns (MsgUpdateParamsResponse);
+}
+
+message MsgPlaceOrder {
+  option (cosmos.msg.v1.signer) = "owner";
+  option (amino.name) = "kaptra/orderbook/MsgPlaceOrder";
+
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string base_denom = 2;
+  string quote_denom = 3;
+  Side side = 4;
+  // price: quote base units per base unit, the worst price the owner accepts.
+  string price = 5 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // quantity in base units.
+  string quantity = 6 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  TimeInForce time_in_force = 7;
+}
+
+message MsgPlaceOrderResponse {
+  // order_id names the order in events; it stays in the book only when resting.
+  uint64 order_id = 1;
+  string filled = 2 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // quote_amount is the quote paid (buy) or received before the fee (sell).
+  string quote_amount = 3 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string fee = 4 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // resting is true when the unfilled part stays in the book.
+  bool resting = 5;
+}
+
+message MsgCancelOrders {
+  option (cosmos.msg.v1.signer) = "owner";
+  option (amino.name) = "kaptra/orderbook/MsgCancelOrders";
+
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // order_ids to cancel; ids that are already gone are skipped.
+  repeated uint64 order_ids = 2;
+  // all cancels every order of the owner in the market base_denom/quote_denom
+  // (or in every market when both are empty).
+  bool all = 3;
+  string base_denom = 4;
+  string quote_denom = 5;
+}
+
+message MsgCancelOrdersResponse {
+  repeated uint64 cancelled = 1;
+}
+
+message MsgPlaceStopOrder {
+  option (cosmos.msg.v1.signer) = "owner";
+  option (amino.name) = "kaptra/orderbook/MsgPlaceStopOrder";
+
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string base_denom = 2;
+  string quote_denom = 3;
+  Side side = 4;
+  // trigger_price: a sell fires when the last price is at or below it, a buy at or above it.
+  string trigger_price = 5 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // limit_price: the worst price of the order it becomes (quote base units per base unit).
+  string limit_price = 6 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string quantity = 7 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // time_in_force of the order it becomes: IOC for a stop-market, GTC for a stop-limit.
+  TimeInForce time_in_force = 8;
+}
+
+message MsgPlaceStopOrderResponse {
+  uint64 stop_id = 1;
+}
+
+message MsgCancelStopOrders {
+  option (cosmos.msg.v1.signer) = "owner";
+  option (amino.name) = "kaptra/orderbook/MsgCancelStopOrders";
+
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  repeated uint64 stop_ids = 2;
+  // all cancels every stop order of the owner in base_denom/quote_denom (every market when both are empty).
+  bool all = 3;
+  string base_denom = 4;
+  string quote_denom = 5;
+}
+
+message MsgCancelStopOrdersResponse {
+  repeated uint64 cancelled = 1;
+}
+
+message MsgUpdateParams {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "kaptra/orderbook/MsgUpdateParams";
+
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  Params params = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message MsgUpdateParamsResponse {}

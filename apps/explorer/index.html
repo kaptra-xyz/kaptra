@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en" data-app="explorer" class="kx-wait">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaptra Explorer · blocks, transactions, accounts</title>
+<meta name="description" content="Kaptra block explorer: blocks, transactions, accounts, validators, tokens, exchange pools, launchpad and x402 payments on the Kaptra network.">
+<meta name="theme-color" content="#0b0d10">
+<link rel="icon" href="https://kaptra.xyz/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&display=swap">
+<link rel="stylesheet" href="/kaptra-theme.css">
+<link rel="stylesheet" href="/explorer.css">
+<script src="/config.js"></script>
+<script defer src="/kaptra-ui.js"></script>
+<script defer src="/explorer.js"></script>
+</head>
+<body>
+<header class="ex-head">
+  <a class="ex-title" href="/" data-link><h1>Kaptra <span>Explorer</span></h1></a>
+  <form class="ex-search" id="search" role="search">
+    <input id="q" type="search" autocomplete="off" spellcheck="false" aria-label="Search">
+    <button type="submit" id="qbtn">Search</button>
+  </form>
+  <div class="ex-sp" id="adSearch" hidden></div>
+  <nav class="ex-nav" id="nav"></nav>
+</header>
+<aside class="ex-ad" id="adTop" hidden></aside>
+<main id="view" aria-live="polite"></main>
+<footer class="ex-foot" id="foot"></footer>
+<noscript><p style="padding:24px">The Kaptra explorer needs JavaScript. Raw data: https://api.kaptra.xyz and https://rpc.kaptra.xyz</p></noscript>
+</body>
+</html>

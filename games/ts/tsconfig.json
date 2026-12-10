@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "NodeNext", "moduleResolution": "NodeNext",
+    "outDir": "dist", "rootDir": "src", "declaration": true, "strict": true,
+    "esModuleInterop": true, "types": ["node"], "skipLibCheck": true,
+    "erasableSyntaxOnly": true, "rewriteRelativeImportExtensions": true
+  },
+  "include": ["src"]
+}

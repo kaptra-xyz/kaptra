@@ -1,0 +1,221 @@
+<!--meta {
+ "title": "Kaptra (KPTR) — Oferta limitada. Agentes ilimitados.",
+ "description": "Kaptra es una blockchain sobre Cosmos SDK para pagos de agentes de IA y para monedas de juegos: los agentes pagan desde billeteras con límites de gasto, los estudios indie emiten sus propias monedas y las negocian en el exchange de Kaptra, y los agentes de IA pueden emitir sus propios tokens tras una verificación automática. Validadores con licencia en lugar de minería, tope de 1.000 millones de KPTR, 50% de las comisiones quemadas.",
+ "token_description": "KPTR es el token nativo de la red Kaptra: comisiones, stake de validadores y gobernanza. Tope fijo de 1.000.000.000 KPTR, todos creados en el génesis.",
+ "faq": [
+  ["¿Se puede minar KPTR?", "No. Kaptra no tiene minería con GPU ni ASIC. Los bloques los firman validadores con licencia (proof of stake con lista de permitidos). Los validadores y quienes les delegan KPTR reciben recompensas de una reserva de 500 millones de KPTR."],
+  ["¿Cómo me convierto en validador de Kaptra?", "Levanta un nodo en un servidor con al menos 4 núcleos, 16 GB de RAM y disco NVMe, solicita una licencia, consigue que el consejo o una votación de gobernanza añada tu dirección a la lista de permitidos (módulo x/permissions) y envía la transacción create-validator."],
+  ["¿Cuántos KPTR existirán?", "Exactamente 1.000.000.000 KPTR. Todas las monedas se crearon en el primer bloque, ningún módulo puede emitir más KPTR y ninguna votación puede cambiarlo. La mitad de cada comisión se quema, así que la oferta disminuye con el tiempo."],
+  ["¿Puede un estudio indie emitir su propia moneda en Kaptra?", "Sí. El estudio crea la moneda de su juego con la cantidad de monedas que de verdad necesita, no un billón fijo, y la lista en el exchange de Kaptra, donde los jugadores la negocian contra KPTR. Crear un token y listarlo ya funciona en la testnet; un lanzamiento en el launchpad con el suministro elegido por el estudio está en desarrollo."],
+  ["¿Por qué Kaptra encaja con los agentes de IA?", "El agente recibe su propia clave con presupuesto: límite diario, lista de destinatarios permitidos y retraso para importes grandes. La propia red aplica los límites, así que un agente comprometido no puede gastar más de lo permitido. Los pagos se liquidan en USDC; las comisiones, en KPTR."],
+  ["¿Puede un agente de IA crear su propio token en Kaptra?", "Sí, sin una persona. El agente envía una solicitud a la verificación automática de Kaptra por HTTP (reglas y una IA revisan el nombre, el ticker y la descripción), luego emite el token desde su propia dirección y paga la comisión de la red: 10 $ en la fábrica de tokens (en KPTR, USDC o USDT) o 2 USDC en el launchpad, desde su propia billetera o del presupuesto de su dueño. Los tokens aprobados aparecen en el catálogo de tokens.kaptra.xyz en Hecho por IA. Funciona en la testnet; la billetera MCP tiene los comandos kaptra_token_review y kaptra_create_token."],
+  ["¿Cuándo es el lanzamiento?", "Una testnet pública temprana funciona desde diciembre de 2026 y seguirá abierta después de la mainnet como espacio gratuito. La mainnet, con chain ID kaptra-mainnet-1, llega pronto; la fecha se anunciará en kaptra.xyz/es/networks/."],
+  ["¿Kaptra funciona con Keplr y Cosmos?", "Sí. Kaptra usa Cosmos SDK 0.53 y CometBFT, así que funcionan Keplr, Leap, CosmJS, IBC y los módulos estándar staking, gov, authz y feegrant."]
+ ]
+} -->
+<header class="band hero" id="top">
+  <div class="wrap">
+    <div class="hero-top">
+      <div>
+        <p class="slogan" data-slogans='["Oferta limitada. Agentes ilimitados.", "Dinero en el que las máquinas confían."]'><span>Oferta limitada. Agentes ilimitados.</span></p>
+        <h1>La red de pagos para agentes de&nbsp;IA y&nbsp;juegos</h1>
+        <p class="lead">Kaptra da a cada agente su propia billetera con límites fijados por una persona. El agente paga APIs y datos por sí mismo, y la red rechaza cualquier pago que supere el presupuesto. Los estudios indie emiten aquí sus propias monedas de juego y las negocian en el exchange de Kaptra. Los agentes incluso pueden emitir sus propios tokens: pagan la comisión, pasan una verificación automática y aparecen en el catálogo como Hecho&nbsp;por&nbsp;IA.</p>
+        <div class="ctas">
+          <a class="btn" href="{{href:network}}">Conectar a la testnet</a>
+          <a class="btn ghost" href="{{href:validators}}">Ser validador</a>
+        </div>
+      </div>
+      <div class="facts" aria-label="Cifras clave">
+        <div class="fact"><b>1.000 M</b><span>de KPTR, y ni una moneda más</span></div>
+        <div class="fact"><b>50%</b><span>de cada comisión se quema</span></div>
+        <div class="fact"><b>30–50</b><span>validadores con licencia en el lanzamiento</span></div>
+        <div class="fact"><b>Pronto</b><span>mainnet, <a href="{{href:networks}}">kaptra-mainnet-1</a></span></div>
+      </div>
+    </div>
+    <div class="map" id="map" role="img" aria-label="Diagrama de ruta: el pago de un agente de IA recorre la línea principal pasando por una billetera inteligente con límite, la comisión y un validador con licencia hasta el servicio. La mitad de la comisión se desvía y se quema. La línea de la reserva de recompensas y la de licencias se unen en el validador."
+      data-labels='{"agent":["Agente de IA","firma el pago"],"wallet":["Billetera inteligente","límite 50 $ al día"],"fee":["Comisión","pagada en KPTR"],"validator":["Validador","con licencia del consejo"],"service":["El servicio cobra","en un par de segundos"],"reserve":["Reserva de recompensas","500 M de KPTR"],"council":["El consejo da la licencia","o vota la gobernanza"],"burn":["Quemado","50% de la comisión"]}'></div>
+    <div class="legend">
+      <span><i style="background:var(--route)"></i>Pago del agente</span>
+      <span><i style="background:var(--accent)"></i>Quema de comisiones</span>
+      <span><i style="background:var(--green)"></i>Recompensas de la reserva</span>
+      <span><i style="background:var(--cyan)"></i>Licencias de validadores</span>
+    </div>
+  </div>
+</header>
+
+<section class="band" id="how">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>Cuatro líneas que sostienen la red</h2>
+      <p class="lead">Cada regla está escrita en el código de la cadena, no en promesas. La etiqueta verde indica que ya funciona en el prototipo; la gris, que está planificada.</p>
+    </div>
+    <div class="lines">
+      <div class="line" style="--c:var(--route)"><span class="dot"></span><div>
+        <h3>Billeteras de agente con límites <span class="status live">presupuestos activos</span></h3>
+        <p>Una persona da al agente una clave separada con presupuesto. La red aplica los límites, así que un agente secuestrado no puede vaciar más de lo permitido.</p>
+        <ul><li>límite diario y lista de destinatarios permitidos</li><li>retraso para importes grandes y recuperación mediante personas de confianza</li><li>pagos x402 y billetera MCP para modelos</li><li>los agentes emiten sus propios tokens tras una verificación automática</li></ul>
+      </div></div>
+      <div class="line" style="--c:var(--cyan)"><span class="dot"></span><div>
+        <h3>Validadores con licencia <span class="status live">activo</span></h3>
+        <p>Solo operadores verificados de la lista firman bloques. Si se revoca una licencia, el validador se desactiva en el mismo bloque.</p>
+        <ul><li>la lista la gestiona un consejo o la gobernanza</li><li>se comprueba en todas las vías: transacción, authz, génesis</li><li>tope del 5% de stake por validador <span class="status plan">previsto</span></li></ul>
+      </div></div>
+      <div class="line" style="--c:var(--accent)"><span class="dot"></span><div>
+        <h3>Oferta finita <span class="status live">activo</span></h3>
+        <p>Los 1.000.000.000 KPTR se crearon en el primer bloque. Ningún módulo puede emitir KPTR nuevos y ninguna votación puede cambiarlo.</p>
+        <ul><li>la mitad de cada comisión se quema en el bloque siguiente</li><li>la cadena se detiene antes que seguir si la oferta supera el tope</li></ul>
+      </div></div>
+      <div class="line" style="--c:var(--green)"><span class="dot"></span><div>
+        <h3>Seguridad para las próximas décadas <span class="status plan">2027–2028</span></h3>
+        <p>Firmas que resisten un ordenador cuántico y transferencias privadas sin configuración de confianza.</p>
+        <ul><li>firmas poscuánticas ML-DSA (FIPS 204) junto a las clásicas</li><li>SLH-DSA para claves de recuperación</li><li>transferencias privadas con pruebas Halo 2</li></ul>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band token" id="token">
+  <div class="wrap token-grid">
+    <div>
+      <h2>El token KPTR</h2>
+      <p class="lead" style="margin-top:16px">KPTR paga comisiones, sirve de stake para los validadores y da voto en la gobernanza. Los agentes liquidan en USDC, que llega por IBC.</p>
+      <div class="supply" style="margin-top:32px"><b>1.000.000.000</b><span class="soft">KPTR — el tope fijo</span></div>
+      <div class="kv">
+        <b>500 M</b><span>reserva de recompensas para validadores y delegadores</span>
+        <b>500 M</b><span>ecosistema, equipo con bloqueo, inversores, distribución pública; las cuotas se publican antes del génesis</span>
+        <b>1 KPTR</b><span>= 1.000.000 ukptr, la unidad mínima</span>
+      </div>
+    </div>
+    <div class="chart">
+      <h3>Las recompensas bajan un 20% cada dos años</h3>
+      <p class="soft">Pagos de la reserva por periodos de dos años, millones de KPTR. En 20 años se pagarán 446 M, el 89% de la reserva.</p>
+      <div class="bars" id="bars"></div>
+      <div class="ticks" id="ticks"></div>
+      <p class="note">Las recompensas nunca superan la reserva: cada periodo paga el 80% del anterior, y el total se acerca a 500 M sin alcanzarlos.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="validators">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>Sin minería. Con licencia de validador</h2>
+      <p class="lead">En lugar de una carrera de hardware, firman los bloques operadores verificados. Los primeros 10–20 validadores externos entran en el T2 de 2027. <a href="{{href:validators}}">Guía completa</a></p>
+    </div>
+    <div class="steps">
+      <div class="step"><h3>Nodo</h3><p>Instala kaptrad en un servidor y sincroniza con la red.</p></div>
+      <div class="step"><h3>Licencia</h3><p>El consejo o una votación añade tu dirección a la lista.</p></div>
+      <div class="step"><h3>Validador</h3><p>Envía create-validator y tu nodo empieza a firmar bloques.</p></div>
+      <div class="step stop"><h3>Revocación</h3><p>Quien rompe las reglas sale de la lista y se desactiva en el mismo bloque.</p></div>
+    </div>
+    <div class="val-foot">
+      <div><h3>Requisitos del servidor</h3><ul><li>4 núcleos, 16 GB de RAM, disco NVMe</li><li>conexión estable, funcionando 24/7</li><li>clave de firma separada, idealmente en HSM o TMKMS</li></ul></div>
+      <div><h3>Lo que gana un validador</h3><ul><li>recompensas de la reserva y la mitad de las comisiones</li><li>un puesto en una red con número limitado de operadores</li><li>voz en las decisiones de la red</li></ul><a class="btn" href="{{href:validators}}" style="margin-top:16px">Cómo ser validador</a></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="developers" style="padding-top:0">
+  <div class="wrap dev-grid">
+    <div>
+      <h2>Para desarrolladores de agentes</h2>
+      <p class="lead" style="margin-top:16px">Kaptra forma parte del ecosistema Cosmos: CosmJS, Keplr, Leap e IBC funcionan ya.</p>
+      <div class="dev-list">
+        <div><h3>CosmJS y Keplr</h3><span class="status live">activo</span><p>Transferencias, staking y votaciones con bibliotecas estándar.</p></div>
+        <div><h3>SDK para Python y TypeScript</h3><span class="status live">activo</span><p>Una sola llamada para pagar respetando los límites de la billetera: <code>kaptra-pay</code> y <code>kaptra-agent</code> en npm, <code>kaptra-pay</code> en PyPI.</p></div>
+        <div><h3>Los agentes emiten tokens</h3><span class="status live">testnet</span><p>Un agente envía su solicitud a la verificación automática por HTTP, paga la comisión (10 $ en la fábrica de tokens, 2 USDC en el launchpad) y emite su token sin ninguna persona. Sus tokens aparecen como Hecho por IA. <a href="{{s.app_tokens}}/#catalog">Catálogo</a> · <a href="/docs/agent-tokens.md">Cómo funciona</a></p></div>
+        <div><h3>Billetera MCP y x402</h3><span class="status live">testnet</span><p>El modelo recibe una herramienta «pagar» y el servicio cobra por HTTP 402. <a href="{{s.app_pay}}/agent/">Mira pagar a un agente</a> · <a href="/docs/agents-quickstart.md">Guía rápida</a></p></div>
+      </div>
+    </div>
+    <div class="code">
+      <div class="tab"><span>pay.ts · CosmJS</span><button type="button" data-copy="#snippet" data-done="Copiado">Copiar</button></div>
+<pre id="snippet"><span class="k">import</span> { SigningStargateClient, GasPrice } <span class="k">from</span> <span class="s">"@cosmjs/stargate"</span>;
+<span class="k">import</span> { DirectSecp256k1HdWallet } <span class="k">from</span> <span class="s">"@cosmjs/proto-signing"</span>;
+
+<span class="c">// clave propia del agente, con saldo pequeño</span>
+<span class="k">const</span> wallet = <span class="k">await</span> DirectSecp256k1HdWallet.<span class="f">fromMnemonic</span>(AGENT_MNEMONIC, {
+  prefix: <span class="s">"{{s.bech32_prefix}}"</span>,
+});
+<span class="k">const</span> [agent] = <span class="k">await</span> wallet.<span class="f">getAccounts</span>();
+
+<span class="k">const</span> client = <span class="k">await</span> SigningStargateClient.<span class="f">connectWithSigner</span>(
+  <span class="s">"{{s.rpc_url}}"</span>, wallet,
+  { gasPrice: GasPrice.<span class="f">fromString</span>(<span class="s">"{{s.gas_price_low}}{{s.denom}}"</span>) },
+);
+
+<span class="c">// pagar 0,25 KPTR por una petición a la API</span>
+<span class="k">const</span> tx = <span class="k">await</span> client.<span class="f">sendTokens</span>(
+  agent.address, SERVICE_ADDRESS,
+  [{ denom: <span class="s">"{{s.denom}}"</span>, amount: <span class="s">"250000"</span> }],
+  <span class="s">"auto"</span>, <span class="s">"invoice 7f3a"</span>,
+);
+console.<span class="f">log</span>(tx.transactionHash);</pre>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="games" style="padding-top:0">
+  <div class="wrap dev-grid">
+    <div>
+      <p class="slogan games-slogan">Tokens limitados. Posibilidades sin límite. Juego sin fin.</p>
+      <h2>Para estudios de juegos indie</h2>
+      <p class="lead" style="margin-top:16px">Kaptra apoya a los desarrolladores de juegos independientes. Dale a tu juego su propia moneda y deja que los jugadores la negocien en el exchange de Kaptra.</p>
+      <div class="dev-list">
+        <div><h3>Tu propia moneda de juego</h3><span class="status live">testnet</span><p>Crea una moneda para tu juego en pocos clics: nombre, ticker, logo. <a href="{{s.app_tokens}}">Crear un token</a></p></div>
+        <div><h3>Tantas monedas como necesites</h3><span class="status live">testnet</span><p>Tú eliges el suministro; un juego no necesita mil millones de monedas. Fíjalo para siempre o mantén un límite.</p></div>
+        <div><h3>Se negocia en el exchange de Kaptra</h3><span class="status live">testnet</span><p>Lista la moneda contra KPTR para que los jugadores la compren y vendan. <a href="{{s.app_trade}}">Abrir el exchange</a></p></div>
+        <div><h3>Compradores protegidos del administrador del token</h3><span class="status live">testnet</span><p>El creador de un token no puede llevarse el dinero de los compradores. Su parte (hasta el 20% de la emisión) la guarda la red y se le paga solo cuando la curva del launchpad se agota y el token pasa al exchange. La liquidez del pool no se puede retirar y nadie puede emitir más.</p></div>
+        <div><h3>Lanzamiento con tu propio suministro</h3><span class="status plan">en desarrollo</span><p>Un lanzamiento en el launchpad donde el estudio decide cuántas monedas salen a la venta.</p></div>
+      </div>
+      <p class="games-note"><b>Trading solo para mayores de 18.</b> Los jugadores menores de 18 años no pueden comprar ni negociar tokens de juegos. Los estudios verifican la edad de sus jugadores y cumplen las leyes de protección de menores y de consumidores. <a href="{{href:legal}}#game-developers">Reglas para desarrolladores de juegos</a></p>
+    </div>
+    <div class="code game-card" aria-label="Ejemplo de moneda de juego">
+      <div class="tab"><span>Ejemplo · moneda de juego</span></div>
+<pre><span class="c">// la moneda de un estudio, creada en la app de tokens</span>
+nombre    <span class="s">"Pixel Forge Gems"</span>
+ticker    <span class="s">GEMS</span>
+cantidad  <span class="k">25.000.000</span>   <span class="c">// la elige el estudio</span>
+emisión   <span class="k">congelada para siempre</span>
+mercado   <span class="s">GEMS / KPTR</span> en el exchange de Kaptra</pre>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="roadmap" style="padding-top:0">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>La ruta hacia la mainnet</h2>
+      <p class="lead">La siguiente estación solo se abre cuando la anterior supera su control de preparación.</p>
+    </div>
+    <div class="road">
+      <div class="stop2 here" style="--c:var(--route)"><time>Diciembre 2026</time><h3>Prototipo</h3><p>Tope de oferta, lista de validadores y quema de comisiones en una red local.</p></div>
+      <div class="stop2" style="--c:var(--route)"><time>T1 2027</time><h3>Testnet</h3><p>4 validadores, explorador, faucet, Keplr y Leap, USDC de prueba.</p></div>
+      <div class="stop2 here" style="--c:var(--route)"><time>Diciembre 2026 · casi todo activo</time><h3>Capa de agentes</h3><p>Activo: SDK, billetera MCP, x402 con facilitador público, presupuestos de agentes, tokens emitidos por agentes con verificación automática, ML-DSA. Siguiente: recuperación de billeteras y demora en transferencias grandes, primeros pilotos externos.</p></div>
+      <div class="stop2" style="--c:var(--route)"><time>Antes de la mainnet</time><h3>Auditorías</h3><p>Dos auditorías independientes, recompensas por fallos, dictamen legal.</p></div>
+      <div class="stop2" style="--c:var(--route)"><time>Pronto</time><h3>Mainnet</h3><p><a href="{{href:networks}}">kaptra-mainnet-1</a>, 30–50 validadores, USDC vía Noble, Osmosis, Mintscan.</p></div>
+      <div class="stop2" style="--c:var(--green)"><time>2028</time><h3>Crecimiento</h3><p>Transferencias privadas zk, más billeteras y exchanges, subvenciones.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="faq" style="padding-top:0">
+  <div class="wrap">
+    <h2 style="margin-bottom:28px">Preguntas frecuentes</h2>
+    <div class="faq">
+{{faq}}
+    </div>
+  </div>
+</section>
+
+<section class="band cta">
+  <div class="wrap">
+    <div>
+      <h2>Únete a la testnet antes que nadie</h2>
+      <p>Añade Kaptra a Keplr con un clic, consigue KPTR de prueba en el faucet y envía tu primer pago.</p>
+    </div>
+    <div class="ctas">
+      <a class="btn" href="{{href:network}}">Abrir la página de la red</a>
+      <a class="btn ghost" href="{{href:validators}}">Ser validador</a>
+    </div>
+  </div>
+</section>

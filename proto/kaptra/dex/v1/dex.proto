@@ -1,0 +1,59 @@
+syntax = "proto3";
+package kaptra.dex.v1;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/dex/types";
+
+// Params defines the parameters of the dex module.
+message Params {
+  option (amino.name) = "kaptra/x/dex/Params";
+
+  // swap_fee is the share of every swap input that stays in the pool and is
+  // earned by liquidity providers (0.003 = 0.3%).
+  string swap_fee = 1 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // pool_creation_fee is paid in fee_denom by whoever lists a new token and is
+  // burned. It protects the chain from spam pools.
+  string pool_creation_fee = 2 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // fee_denom is the denom of pool_creation_fee (the native ukptr).
+  string fee_denom = 3;
+  // quote_denoms are the denoms a new token may be paired with. Every pool has
+  // at least one of them as a side (KPTR now, a stablecoin later).
+  repeated string quote_denoms = 4;
+}
+
+// Pool is a constant-product (x*y=k) liquidity pool of two denoms.
+message Pool {
+  uint64 id = 1;
+  // denom_a < denom_b in lexical order.
+  string denom_a = 2;
+  string denom_b = 3;
+  string reserve_a = 4 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string reserve_b = 5 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // total_shares includes the permanently locked minimum liquidity.
+  string total_shares = 6 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string creator = 7 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// Position is the share of a liquidity provider in a pool.
+message Position {
+  uint64 pool_id = 1;
+  string owner = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string shares = 3 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// GenesisState defines the dex module's genesis state.
+message GenesisState {
+  Params params = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  repeated Pool pools = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  repeated Position positions = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // next_pool_id is the id of the next pool to be created (ids start at 1).
+  uint64 next_pool_id = 4;
+}

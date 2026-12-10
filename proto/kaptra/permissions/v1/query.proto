@@ -1,0 +1,36 @@
+syntax = "proto3";
+package kaptra.permissions.v1;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "kaptra/permissions/v1/permissions.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/permissions/types";
+
+// Query defines the permissions Query service.
+service Query {
+  rpc Params(QueryParamsRequest) returns (QueryParamsResponse);
+  rpc AllowedValidators(QueryAllowedValidatorsRequest) returns (QueryAllowedValidatorsResponse);
+  rpc IsAllowed(QueryIsAllowedRequest) returns (QueryIsAllowedResponse);
+}
+
+message QueryParamsRequest {}
+
+message QueryParamsResponse {
+  Params params = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryAllowedValidatorsRequest {}
+
+message QueryAllowedValidatorsResponse {
+  repeated AllowedValidator allowed_validators = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryIsAllowedRequest {
+  string address = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+message QueryIsAllowedResponse {
+  bool allowed = 1;
+}

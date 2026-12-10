@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaptra game server: test page</title>
+<style>
+  :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0f1218; color: #e8ecf3; }
+  main { width: min(420px, 92vw); background: #171b24; border: 1px solid #262c3a; border-radius: 14px; padding: 24px; }
+  h1 { font-size: 18px; margin: 0 0 4px; } p { color: #9aa3b5; font-size: 14px; margin: 0 0 16px; }
+  .bal { font-size: 40px; font-weight: 700; margin: 8px 0 16px; font-variant-numeric: tabular-nums; }
+  .bal small { font-size: 16px; color: #9aa3b5; margin-left: 6px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  button { background: #2b3446; color: inherit; border: 0; border-radius: 8px; padding: 10px 14px; font: inherit; cursor: pointer; }
+  button:hover { background: #36415a; } button:disabled { opacity: .5; cursor: wait; }
+  button.earn { background: #2f5d3a; } button.earn:hover { background: #3a7348; }
+  #log { font: 12px/1.5 ui-monospace, monospace; color: #9aa3b5; max-height: 160px; overflow: auto; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Kaptra game server</h1>
+  <p>Test page: earns rewards and buys items with the rules from kaptra-game.json, as a guest player on this browser.</p>
+  <div class="bal"><span id="bal">…</span><small id="sym"></small></div>
+  <div class="row" id="rewards"></div>
+  <div class="row" id="items"></div>
+  <div id="log"></div>
+</main>
+<script src="kaptra-game.js"></script>
+<script>
+  const kaptra = new KaptraGame({ server: location.origin });
+  const $ = (id) => document.getElementById(id);
+  const log = (t) => { $("log").textContent = t + "\n" + $("log").textContent; };
+  kaptra.onBalance((b) => ($("bal").textContent = b));
+  function button(parent, label, cls, fn) {
+    const b = document.createElement("button");
+    b.textContent = label; b.className = cls;
+    b.onclick = async () => {
+      b.disabled = true;
+      try { const r = await fn(); log(`${label}: ok, tx ${r.tx.slice(0, 10)}…`); }
+      catch (e) { log(`${label}: ${e.message}`); }
+      finally { b.disabled = false; }
+    };
+    parent.appendChild(b);
+  }
+  (async () => {
+    try {
+      const info = await kaptra.loadInfo();
+      $("title").textContent = `${info.name} (${info.symbol}) on ${info.chainId}`;
+      $("sym").textContent = info.symbol;
+      for (const [k, r] of Object.entries(info.rewards)) button($("rewards"), `+${r.amount} ${k}`, "earn", () => kaptra.earn(k));
+      for (const [k, it] of Object.entries(info.items)) button($("items"), `${it.title} · ${it.price}`, "", () => kaptra.buy(k));
+      await kaptra.loginGuest();
+      log(`player ${kaptra.player}`);
+    } catch (e) { log(e.message); }
+  })();
+</script>
+</body>
+</html>

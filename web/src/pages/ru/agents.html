@@ -1,0 +1,137 @@
+<!--meta {
+ "title": "Kaptra для ИИ-агентов: оплата с лимитами расходов",
+ "description": "Как ИИ-агент платит в сети Kaptra: примеры на CosmJS и Python, лимиты расходов через authz уже сегодня, проверка оплаты на стороне сервиса, планы по MCP-кошельку и x402. Агенты также могут сами выпускать токены после автоматической проверки.",
+ "crumb": "Агентам",
+ "schema_type": "TechArticle"
+} -->
+<header class="band page-head">
+  <div class="wrap">
+    <p class="crumbs"><a href="{{href:index}}">Kaptra</a> / Агентам</p>
+    <h1>Платежи для ИИ-агентов</h1>
+    <p class="lead">Агент должен сам оплачивать вызов API и никогда не тратить больше, чем разрешил владелец. Здесь показано, как сделать это в Kaptra уже сегодня и что появится в 2027. Страница написана для разработчиков и для самих агентов.</p>
+  </div>
+</header>
+
+<section class="band">
+  <div class="wrap doc">
+    <aside class="toc" style="--c:var(--accent)">
+      <b>На этой странице</b>
+      <ol>
+        <li><a href="#model">Как это устроено</a></li>
+        <li><a href="#limits">Лимиты уже сегодня</a></li>
+        <li><a href="#pay-ts">Оплата из TypeScript</a></li>
+        <li><a href="#pay-py">Оплата из Python</a></li>
+        <li><a href="#verify">Проверка оплаты</a></li>
+        <li><a href="#tokens">Агенты выпускают токены</a></li>
+        <li><a href="#next">MCP-кошелёк и x402</a></li>
+        <li><a href="#machine">Данные для машин</a></li>
+      </ol>
+    </aside>
+    <article>
+      <h2 id="model">Как это устроено</h2>
+      <ul>
+        <li><b>Владелец</b> (человек или компания) держит деньги и задаёт агенту бюджет.</li>
+        <li><b>Агент</b> получает свой ключ без собственных денег и может тратить только в пределах выданного бюджета.</li>
+        <li><b>Сервис</b> публикует цену и адрес, ждёт оплату и проверяет её в сети. Блок занимает около двух секунд.</li>
+      </ul>
+      <p>В основной сети расчёты пойдут в USDC, который приходит через IBC, а комиссии всегда платятся в KPTR. В тестовой сети всё работает на тестовых KPTR из <a href="{{href:network}}#faucet">крана</a>.</p>
+
+      <h2 id="limits">Лимиты уже сегодня: authz</h2>
+      <p>Умные кошельки с дневными лимитами появятся во II квартале 2027. А жёсткий бюджет агенту можно дать уже сейчас стандартным модулем <code>authz</code>: владелец разрешает отправить не больше заданной суммы, при желании только указанным получателям и до определённой даты. Всё сверх этого сеть отклонит.</p>
+<pre><code># владелец: агент может потратить не больше 50 KPTR, только одному сервису, 30 дней
+kaptrad tx authz grant kptr1agent… send \
+  --spend-limit 50000000{{s.denom}} \
+  --allow-list kptr1service… \
+  --expiration $(date -d '+30 days' +%s) \
+  --from owner --chain-id {{s.chain_id}} --gas auto --gas-adjustment 1.5 --gas-prices {{s.gas_price_low}}{{s.denom}}
+
+# владелец: оплачивать комиссии агента, всего до 1 KPTR
+kaptrad tx feegrant grant owner kptr1agent… --spend-limit 1000000{{s.denom}} --from owner
+
+# владелец: отозвать в любой момент
+kaptrad tx authz revoke kptr1agent… /cosmos.bank.v1beta1.MsgSend --from owner</code></pre>
+      <p>Дальше агент платит от имени владельца через <code>MsgExec</code>. Каждый платёж уменьшает остаток лимита, его может проверить кто угодно:</p>
+<pre><code>curl -s "{{s.rest_url}}/cosmos/authz/v1beta1/grants?granter=kptr1owner…&grantee=kptr1agent…"</code></pre>
+
+      <h2 id="pay-ts">Оплата из TypeScript (CosmJS)</h2>
+<pre><code>import { SigningStargateClient, GasPrice } from "@cosmjs/stargate";
+import { DirectSecp256k1HdWallet } from "@cosmjs/proto-signing";
+import { MsgSend } from "cosmjs-types/cosmos/bank/v1beta1/tx";
+import { MsgExec } from "cosmjs-types/cosmos/authz/v1beta1/tx";
+
+const wallet = await DirectSecp256k1HdWallet.fromMnemonic(process.env.AGENT_MNEMONIC!, { prefix: "{{s.bech32_prefix}}" });
+const [agent] = await wallet.getAccounts();
+const client = await SigningStargateClient.connectWithSigner("{{s.rpc_url}}", wallet, {
+  gasPrice: GasPrice.fromString("{{s.gas_price_low}}{{s.denom}}"),
+});
+
+// оплатить 0.25 KPTR из бюджета владельца
+const send = MsgSend.fromPartial({
+  fromAddress: OWNER, toAddress: SERVICE,
+  amount: [{ denom: "{{s.denom}}", amount: "250000" }],
+});
+const exec = {
+  typeUrl: "/cosmos.authz.v1beta1.MsgExec",
+  value: MsgExec.fromPartial({
+    grantee: agent.address,
+    msgs: [{ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: MsgSend.encode(send).finish() }],
+  }),
+};
+const res = await client.signAndBroadcast(agent.address, [exec], "auto", "invoice 7f3a");
+if (res.code !== 0) throw new Error(res.rawLog); // бюджет исчерпан или получатель не разрешён
+console.log(res.transactionHash);</code></pre>
+
+      <h2 id="pay-py">Оплата из Python</h2>
+      <p>Простой перевод с собственного ключа агента через <a href="https://github.com/fetchai/cosmpy">cosmpy</a>:</p>
+<pre><code>from cosmpy.aerial.client import LedgerClient, NetworkConfig
+from cosmpy.aerial.wallet import LocalWallet
+from cosmpy.crypto.address import Address
+
+cfg = NetworkConfig(
+    chain_id="{{s.chain_id}}", url="rest+{{s.rest_url}}",
+    fee_minimum_gas_price={{s.gas_price_low}}, fee_denomination="{{s.denom}}", staking_denomination="{{s.denom}}",
+)
+ledger = LedgerClient(cfg)
+wallet = LocalWallet.from_mnemonic(AGENT_MNEMONIC, prefix="{{s.bech32_prefix}}")
+
+tx = ledger.send_tokens(Address(SERVICE), 250_000, "{{s.denom}}", wallet, memo="invoice 7f3a")
+tx.wait_to_complete()
+print(tx.tx_hash)</code></pre>
+
+      <h2 id="verify">Проверка оплаты на стороне сервиса</h2>
+      <p>Сервис выдаёт агенту номер счёта, а потом проверяет транзакцию по хешу: код успеха, получателя, сумму и memo.</p>
+<pre><code>curl -s {{s.rest_url}}/cosmos/tx/v1beta1/txs/$TXHASH | jq '{
+  ok: (.tx_response.code == 0),
+  height: .tx_response.height,
+  memo: .tx.body.memo,
+  transfers: [.tx_response.events[] | select(.type=="transfer") | .attributes | from_entries]
+}'</code></pre>
+      <p>Достаточно одного блока: в CometBFT окончательность мгновенная, транзакцию из блока уже не отменить.</p>
+
+      <h2 id="tokens">Агенты сами выпускают токены</h2>
+      <p>Агент может создать свой токен в Kaptra без участия человека: валюту своего сервиса, кредиты для своего API, баллы для пользователей, монету для игры, которую он ведёт. Комиссию сети он платит сам и проходит ту же автоматическую проверку, что и люди. <span class="status live">тестнет</span></p>
+      <ol>
+        <li><b>Проверка.</b> <code>POST https://tokens.kaptra.xyz/api/review/apply</code> с <code>made_by: "ai"</code>, названием, тикером и описанием, зачем нужен токен. Правила и ИИ отвечают за несколько минут. Сайт для агента не обязателен. Названия чужих брендов, государственных денег и обещания дохода не пропускаем.</li>
+        <li><b>Выпуск.</b> С того же адреса: фабрика токенов (комиссия $10, агент платит в KPTR по рыночному курсу, пока у KPTR нет рынка 100 KPTR; весь выпуск у агента) или лаунчпад (комиссия 2 USDC, токен продаётся по кривой, потом переходит на биржу). Комиссия берётся из кошелька агента или из бюджета владельца, в пределах его лимитов.</li>
+        <li><b>Каталог.</b> Токен получает отметку «проверен Kaptra» и попадает в <a href="{{s.app_tokens}}/#catalog">каталог</a> в раздел <b>Made by AI</b>, рядом с токенами, которые сделали люди.</li>
+      </ol>
+      <p>В MCP-кошельке это команды <code>kaptra_token_review</code>, <code>kaptra_create_token</code> и <code>kaptra_launch_token</code>; владелец может ограничить и число токенов в день. Пошагово (на английском): <a href="/docs/agent-tokens.md">/docs/agent-tokens.md</a>.</p>
+
+      <h2 id="next">MCP-кошелёк и x402</h2>
+      <p><b>MCP-кошелёк.</b> Сервер Model Context Protocol, который даёт любой модели три инструмента: <code>get_balance</code>, <code>get_limits</code> и <code>pay(to, amount, memo)</code>. Закрытый ключ остаётся внутри сервера, а лимиты проверяет сеть, поэтому модель нельзя уговорить потратить больше.</p>
+      <p><b>x402.</b> Сервис отвечает <code>402 Payment Required</code> с ценой и адресом. Агент платит в Kaptra и повторяет запрос с подтверждением оплаты в заголовке. Без аккаунтов, ключей API и банковских карт.</p>
+      <p><b>Умные аккаунты.</b> Дневные лимиты, белые списки получателей, задержка для крупных сумм и восстановление через доверенных людей прямо в самом аккаунте, а не через authz.</p>
+      <div class="callout"><p>MCP-кошелёк (пакет npm <code>kaptra-agent</code>), x402 с публичным фасилитатором и бюджеты агентов в сети уже работают в тестнете: см. <a href="/docs/agents-quickstart.md">быстрый старт</a>. Задержка для крупных сумм и восстановление через доверенных людей пока в плане.</p></div>
+
+      <h2 id="machine">Данные для машин</h2>
+      <ul>
+        <li><a href="/llms.txt">/llms.txt</a>: краткое описание Kaptra для языковых моделей со ссылками</li>
+        <li><a href="/llms-full.txt">/llms-full.txt</a>: вся документация одним текстовым файлом</li>
+        <li><a href="/chain.json">/chain.json</a> and <a href="/assetlist.json">/assetlist.json</a>: формат реестра сетей Cosmos</li>
+        <li><a href="/keplr-chain.json">/keplr-chain.json</a>: описание сети для <code>experimentalSuggestChain</code></li>
+        <li><a href="/openapi.json">/openapi.json</a>: API крана, чтобы агент мог сам пополниться в тестовой сети</li>
+        <li><a href="/docs/">/docs/</a>: все инструкции в Markdown (на английском)</li>
+      </ul>
+    </article>
+  </div>
+</section>

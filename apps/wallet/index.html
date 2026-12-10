@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ru" data-app="pay" class="kx-wait">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaptra · Ваш кошелёк</title>
+<meta name="description" content="A simple self-custodial Kaptra wallet in your browser: create it in a minute, confirm payments your AI assistant prepares, and give an assistant a small daily budget. Your 12 words never leave your device.">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="https://kaptra.xyz/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&display=swap">
+<link rel="stylesheet" href="kaptra-theme.css">
+<link rel="stylesheet" href="wallet.css">
+<script src="config.js"></script>
+<script src="kaptra-i18n.js" defer></script>
+<script src="wallet-i18n.js" defer></script>
+<script src="kaptra-ui.js" defer></script>
+<script src="wallet-core.js" defer></script>
+<script src="wallet.js" defer></script>
+</head>
+<body>
+<main>
+  <div class="testnet">Тестовая сеть: монеты KPTR пока ничего не стоят. Можно спокойно пробовать.</div>
+
+  <!-- request from an assistant: shown above everything else -->
+  <section id="req" class="panel req" hidden>
+    <div class="tag">Запрос от ИИ-ассистента</div>
+    <div id="reqPay" hidden>
+      <h2>Подтвердите платёж</h2>
+      <div class="big"><span id="payAmount"></span> <span id="payToken"></span></div>
+      <dl>
+        <dt>Получатель</dt><dd><code id="payTo" class="addr"></code></dd>
+        <dt>Назначение</dt><dd><span id="payNote"></span> <span class="muted small">(так написал запрос, мы его не проверяли)</span></dd>
+        <dt>С вашего счёта</dt><dd id="payFrom"></dd>
+      </dl>
+      <p class="warn">Сверьте начало и конец адреса с тем, что дал получатель. Отменить платёж в блокчейне нельзя.</p>
+    </div>
+    <div id="reqBudget" hidden>
+      <h2>Разрешить ассистенту платить самому</h2>
+      <p>Ассистент сможет тратить деньги с вашего кошелька, но не больше лимита. Лимит проверяет сам блокчейн. Отключить можно в любой момент.</p>
+      <dl>
+        <dt>Ассистент</dt><dd><span id="budLabel"></span> <code id="budAgent" class="addr"></code></dd>
+        <dt>В день не больше</dt><dd><b id="budDaily"></b> KPTR</dd>
+        <dt>За один платёж</dt><dd id="budPer"></dd>
+        <dt>Кому можно платить</dt><dd id="budTo"></dd>
+        <dt>Срок</dt><dd id="budDays"></dd>
+        <dt>Комиссии сети</dt><dd>до 1 KPTR за весь срок, с вашего кошелька</dd>
+      </dl>
+    </div>
+    <div id="reqNeedWallet" class="msg info" hidden>Сначала создайте кошелёк ниже. Запрос не пропадёт: после этого он откроется снова.</div>
+    <form id="reqForm" hidden>
+      <label for="reqPass">Пароль кошелька</label>
+      <input id="reqPass" type="password" autocomplete="current-password" required>
+      <div class="actions">
+        <button id="reqOk" type="submit">Подтвердить</button>
+        <button id="reqNo" type="button" class="secondary">Отказаться</button>
+      </div>
+    </form>
+    <div id="reqMsg"></div>
+  </section>
+
+  <!-- no wallet yet -->
+  <section id="intro" class="panel" hidden>
+    <h1>Ваш кошелёк Kaptra</h1>
+    <ul class="points">
+      <li>Кошелёк создаётся прямо здесь, в вашем браузере. Ни Kaptra, ни ИИ-ассистент не видят ваш ключ.</li>
+      <li>Вам дадут 12 слов. Это единственный способ вернуть кошелёк. Запишите их на бумаге.</li>
+      <li>Ассистент может готовить платежи, а вы подтверждаете их здесь одним нажатием.</li>
+    </ul>
+    <div class="actions">
+      <button id="btnCreate" type="button">Создать кошелёк</button>
+      <button id="btnImport" type="button" class="secondary">У меня уже есть 12 слов</button>
+    </div>
+  </section>
+
+  <!-- step 1: the words -->
+  <section id="words" class="panel" hidden>
+    <h2>Шаг 1 из 3. Запишите 12 слов</h2>
+    <p>Запишите слова на бумаге по порядку. Не фотографируйте их и никому не отправляйте, даже ИИ-ассистенту. Кто знает эти слова, тот владеет деньгами.</p>
+    <ol id="wordList" class="wordlist"></ol>
+    <label class="check"><input id="wroteDown" type="checkbox"> Слова записаны на бумаге</label>
+    <div class="actions"><button id="wordsNext" type="button" disabled>Дальше</button><button type="button" class="secondary" data-back>Назад</button></div>
+  </section>
+
+  <!-- step 2: check two words -->
+  <section id="verify" class="panel" hidden>
+    <h2>Шаг 2 из 3. Проверим запись</h2>
+    <label for="w1">Слово номер <b id="n1"></b></label><input id="w1" autocomplete="off" spellcheck="false">
+    <label for="w2">Слово номер <b id="n2"></b></label><input id="w2" autocomplete="off" spellcheck="false">
+    <div id="verifyMsg"></div>
+    <div class="actions"><button id="verifyNext" type="button">Дальше</button><button id="verifyBack" type="button" class="secondary">Показать слова ещё раз</button></div>
+  </section>
+
+  <!-- import -->
+  <section id="import" class="panel" hidden>
+    <h2>Восстановить кошелёк по 12 словам</h2>
+    <p class="muted">Вводите слова только здесь, на странице pay.kaptra.xyz. Они не уходят с вашего устройства.</p>
+    <label for="importWords">12 или 24 слова через пробел</label>
+    <textarea id="importWords" rows="3" autocomplete="off" spellcheck="false"></textarea>
+    <div id="importMsg"></div>
+    <div class="actions"><button id="importNext" type="button">Дальше</button><button type="button" class="secondary" data-back>Назад</button></div>
+  </section>
+
+  <!-- step 3: password -->
+  <section id="password" class="panel" hidden>
+    <h2>Шаг 3 из 3. Пароль для этого устройства</h2>
+    <p>Пароль закрывает кошелёк в этом браузере. Его спросят перед каждым платежом. Если забудете пароль, кошелёк вернут 12 слов.</p>
+    <label for="pass1">Пароль, не меньше 8 символов</label><input id="pass1" type="password" autocomplete="new-password">
+    <label for="pass2">Ещё раз</label><input id="pass2" type="password" autocomplete="new-password">
+    <div id="passMsg"></div>
+    <div class="actions"><button id="passNext" type="button">Готово</button></div>
+  </section>
+
+  <!-- the wallet -->
+  <section id="home" hidden>
+    <div class="panel">
+      <div class="muted small">Ваш адрес. Его можно давать всем, чтобы вам прислали деньги.</div>
+      <div class="addrrow"><code id="myAddr" class="addr"></code><button id="copyAddr" type="button" class="secondary small">Скопировать</button></div>
+      <div id="bal" class="bal"></div>
+      <div class="actions">
+        <button id="faucet" type="button">Получить тестовые монеты</button>
+        <button id="refresh" type="button" class="secondary">Обновить</button>
+      </div>
+      <div id="homeMsg"></div>
+    </div>
+
+    <div class="panel">
+      <h2>ИИ-ассистенты с бюджетом</h2>
+      <p class="muted small">Здесь видно, кому вы разрешили платить самому, и сколько осталось на сегодня.</p>
+      <div id="budgets"><span class="muted">Пока никому.</span></div>
+      <div id="budMsg"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Как подключить ИИ-ассистента</h2>
+      <p>Добавьте в Claude, ChatGPT, Grok или Gemini коннектор по адресу <code>https://pay.kaptra.xyz/mcp</code>. После этого ассистент сможет объяснить, что такое крипта, проверить баланс и подготовить платёж, а вы подтвердите его здесь.</p>
+      <p><a href="assistants.md">Пошаговая инструкция для каждого ассистента</a></p>
+    </div>
+
+    <details class="panel danger">
+      <summary>Убрать кошелёк с этого устройства</summary>
+      <p>Кошелёк исчезнет из этого браузера. Деньги останутся в блокчейне, и вы вернёте их по 12 словам. Без слов вернуть их нельзя.</p>
+      <label class="check"><input id="forgetOk" type="checkbox"> Мои 12 слов записаны</label>
+      <div class="actions"><button id="forget" type="button" class="secondary" disabled>Убрать</button></div>
+    </details>
+  </section>
+</main>
+</body>
+</html>

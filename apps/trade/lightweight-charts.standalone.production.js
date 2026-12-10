@@ -1,0 +1,1 @@
+../shared/vendor/lightweight-charts.standalone.production.js

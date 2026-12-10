@@ -1,0 +1,48 @@
+{
+  "name": "kaptra-pay",
+  "version": "0.1.1",
+  "description": "Kaptra payments for AI services over HTTP 402 (x402 v2, scheme exact, Cosmos): paywall middleware, facilitator and paying fetch",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./client": "./dist/client.js",
+    "./server": "./dist/server.js",
+    "./facilitator": "./dist/facilitator.js"
+  },
+  "bin": {
+    "kaptra-facilitator": "dist/facilitator-cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test dist/*.test.js"
+  },
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@cosmjs/proto-signing": "^0.39.0",
+    "@cosmjs/stargate": "^0.39.0",
+    "@cosmjs/tendermint-rpc": "^0.39.0",
+    "cosmjs-types": "^0.11.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "keywords": [
+    "kaptra",
+    "cosmos",
+    "x402",
+    "payments",
+    "ai-agents",
+    "402"
+  ],
+  "homepage": "https://kaptra.xyz",
+  "engines": {
+    "node": ">=20"
+  }
+}

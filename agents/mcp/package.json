@@ -1,0 +1,31 @@
+{
+  "name": "kaptra-mcp",
+  "version": "0.2.0",
+  "description": "MCP wallet for AI agents on Kaptra: pay within an owner's budget, pay x402 paywalls, apply to the token review and issue tokens. Same server as kaptra-agent's kaptra-mcp command.",
+  "type": "module",
+  "bin": {
+    "kaptra-mcp": "bin.js"
+  },
+  "dependencies": {
+    "kaptra-agent": "^0.2.0"
+  },
+  "files": [
+    "bin.js",
+    "README.md"
+  ],
+  "license": "Apache-2.0",
+  "homepage": "https://kaptra.xyz/docs/agent-tokens.md",
+  "keywords": [
+    "kaptra",
+    "mcp",
+    "ai-agents",
+    "wallet",
+    "tokens",
+    "x402",
+    "cosmos"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "mcpName": "xyz.kaptra/wallet-local"
+}

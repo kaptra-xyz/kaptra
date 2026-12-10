@@ -1,0 +1,86 @@
+syntax = "proto3";
+package kaptra.launchpad.v1;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/launchpad/types";
+
+// QuoteConfig describes a currency tokens can be bought with (USDC, USDT)
+// and the curve and fees used with it. Amounts are in the quote's base units.
+message QuoteConfig {
+  // denom, e.g. ibc/... for USDC from Noble.
+  string denom = 1;
+  // symbol shown to users, e.g. USDC.
+  string symbol = 2;
+  uint32 decimals = 3;
+  // virtual_reserve sets the starting price of every curve.
+  string virtual_reserve = 4 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // creation_fee is paid by the creator of a token.
+  string creation_fee = 5 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // graduation_fee is taken from the raised amount when a token moves to the exchange.
+  string graduation_fee = 6 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message Params {
+  option (amino.name) = "kaptra/x/launchpad/Params";
+
+  repeated QuoteConfig quotes = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // trade_fee is charged on every buy and sell, in the quote currency.
+  string trade_fee = 2 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // treasury receives treasury_ratio of all fees. Empty: everything goes to buyback.
+  string treasury = 3;
+  string treasury_ratio = 4 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // buyback_max_pool_share caps the fees swapped to KPTR per block, as a
+  // share of the quote reserve of the KPTR pool, to keep price impact small.
+  string buyback_max_pool_share = 5 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // Token supply of every launch, in base units (6 decimals).
+  string total_supply = 6 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // curve_supply is sold on the curve; the rest goes to the exchange pool.
+  string curve_supply = 7 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // virtual_token_reserve shapes the curve (must exceed curve_supply).
+  string virtual_token_reserve = 8 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// Launch is a token being sold on a bonding curve.
+//   x = virtual_quote + quote_reserve, y = virtual_tokens - sold, x*y = const.
+message Launch {
+  string denom = 1;
+  string creator = 2;
+  string quote_denom = 3;
+  string virtual_quote = 4 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string virtual_tokens = 5 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string curve_supply = 6 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string total_supply = 7 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // quote_reserve is the real quote collected by the curve.
+  string quote_reserve = 8 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // tokens_sold is the amount of curve tokens held by buyers.
+  string tokens_sold = 9 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string graduation_fee = 10 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  bool graduated = 11;
+  uint64 pool_id = 12;
+  int64 created_height = 13;
+  int64 graduated_height = 14;
+  uint64 trades = 15;
+  // creator_tokens: the creator's share minted at launch; not on the curve
+  // and not in the pool. Empty for launches made before v6-launch-supply.
+  string creator_tokens = 16 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false];
+}
+
+// FeeStats per quote denom.
+message FeeStats {
+  string denom = 1;
+  string collected = 2 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string to_treasury = 3 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // pending_buyback waits for a KPTR pool or for the per-block cap.
+  string pending_buyback = 4 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  string spent_on_buyback = 5 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message GenesisState {
+  Params params = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  repeated Launch launches = 2 [(gogoproto.nullable) = false];
+  repeated FeeStats fees = 3 [(gogoproto.nullable) = false];
+  string kptr_burned = 4 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}

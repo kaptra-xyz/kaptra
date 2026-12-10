@@ -1,0 +1,1441 @@
+<!DOCTYPE html>
+<html lang="ru" data-app="trade" class="kx-wait">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaptra Торговля — биржа со стаканом заявок</title>
+<meta name="description" content="Торговля на бирже Kaptra: графики, стакан заявок, лимитные и рыночные ордера, открытое API для ботов.">
+<link rel="icon" href="https://kaptra.xyz/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 Inter, system-ui, sans-serif; color: var(--kx-ink); }
+  .num, .book, .trades, table.orders td { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+  .up { color: var(--kx-green); } .down { color: var(--kx-red); } .muted { color: var(--kx-soft); } .small { font-size: 12px; }
+  main { max-width: 1480px; margin: 0 auto; padding: 14px max(12px, 2vw) 40px; }
+  .panel { background: rgba(20,24,31,.86); border: 1px solid var(--kx-line); border-radius: 14px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  button { font: inherit; cursor: pointer; border: 1px solid var(--kx-line); background: var(--kx-panel2); color: var(--kx-ink); padding: 7px 12px; }
+  button:disabled { opacity: .5; cursor: default; }
+  input { font: inherit; width: 100%; padding: 9px 11px; border: 1px solid var(--kx-line); }
+
+  /* market header */
+  .mhead { display: flex; align-items: center; gap: 22px; padding: 12px 16px; flex-wrap: wrap; margin-bottom: 12px; position: relative; z-index: 20; }
+  /* the header is its own layer (backdrop blur), so it must sit above the panels below or the market list hides under them */
+  .pair { display: flex; align-items: center; gap: 10px; font: 700 20px Sora, Inter, sans-serif; background: none; border: 0; padding: 4px 6px; letter-spacing: -.02em; }
+  .pair:hover { background: var(--kx-panel2); }
+  .pair .caret { font-size: 12px; color: var(--kx-soft); }
+  .flip { background: none; border: 1px solid var(--kx-line); border-radius: 8px; color: var(--kx-soft); font-size: 15px; padding: 3px 8px; margin-left: -14px; cursor: pointer; }
+  .flip:hover, .flip.on { color: var(--kx-ink); border-color: var(--kx-accent); }
+  .stat { display: flex; flex-direction: column; font-size: 12px; color: var(--kx-soft); }
+  .stat b { font: 500 15px "JetBrains Mono", monospace; color: var(--kx-ink); }
+  .stat.big b { font-size: 20px; }
+  .badges { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  .badge { border: 1px solid var(--kx-line); border-radius: 999px; padding: 2px 9px; font-size: 12px; color: var(--kx-soft); }
+  .badge.live::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--kx-green); margin-right: 6px; vertical-align: 1px; }
+  .badge.off::before { background: var(--kx-red); }
+  .picker { position: absolute; top: 58px; left: 10px; z-index: 30; width: min(460px, calc(100vw - 40px)); max-height: 420px; overflow: auto; padding: 10px; box-shadow: 0 20px 50px rgba(0,0,0,.6); }
+  .panel.picker { background: #11151b !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  .picker[hidden], .stat[hidden] { display: none !important; }
+  .picker input { margin-bottom: 8px; }
+  .picker table { width: 100%; border-collapse: collapse; background: none !important; backdrop-filter: none; }
+  .picker td, .picker th { padding: 7px 6px; text-align: right; font-size: 13px; }
+  .picker th { color: var(--kx-soft); font-weight: 500; }
+  .picker td:first-child, .picker th:first-child { text-align: left; font-weight: 600; }
+  .picker tr.row { cursor: pointer; } .picker tr.row:hover td { background: var(--kx-panel2); }
+
+  /* layout */
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px 320px; grid-template-areas: "chart book form" "bottom book trades"; gap: 12px; }
+  .chart { grid-area: chart; padding: 10px 10px 4px; min-height: 470px; display: flex; flex-direction: column; }
+  .bookp { grid-area: book; padding: 10px 0; display: flex; flex-direction: column; }
+  .form { grid-area: form; padding: 14px; }
+  .tradesp { grid-area: trades; padding: 10px 0; }
+  .bottom { grid-area: bottom; padding: 10px 14px; min-height: 220px; }
+  @media (max-width: 1180px) { .grid { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "chart chart" "book form" "trades form" "bottom bottom"; } }
+  @media (max-width: 680px) { .grid { grid-template-columns: 1fr; grid-template-areas: "chart" "form" "book" "trades" "bottom"; } .mhead { gap: 14px; } }
+  h3 { font: 600 13px Inter, sans-serif; color: var(--kx-soft); margin: 0 0 8px; padding: 0 14px; text-transform: uppercase; letter-spacing: .06em; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tabs button { background: none; border-color: transparent; color: var(--kx-soft); padding: 5px 9px; font-size: 13px; }
+  .tabs button.on { color: var(--kx-ink); border-color: var(--kx-line); background: var(--kx-panel2); }
+  .chart .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 0 4px 8px; flex-wrap: wrap; }
+  #chart { flex: 1; min-height: 400px; position: relative; }
+  .cmenu { width: 270px; position: absolute; z-index: 25; background: #11151b; border: 1px solid var(--kx-line); border-radius: 10px; padding: 8px; box-shadow: 0 12px 30px rgba(0,0,0,.6); display: flex; flex-direction: column; gap: 6px; min-width: 190px; }
+  .cmenu[hidden] { display: none !important; }
+  .cmenu .p { font: 600 13px "JetBrains Mono", monospace; color: var(--kx-soft); padding: 0 4px; }
+  .cmenu button { text-align: left; border: 1px solid var(--kx-line); background: none; color: var(--kx-ink); border-radius: 7px; padding: 6px 9px; font-size: 13px; cursor: pointer; }
+  .cmenu .twh { display: flex; justify-content: space-between; align-items: center; padding: 0 2px 0 4px; font-size: 13.5px; }
+  .cmenu .twh .x, .cmenu .twh .x:hover { border: none; background: none; color: var(--kx-soft); font-size: 18px; padding: 0 4px; }
+  .cmenu .tw { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .cmenu .tw label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--kx-soft); }
+  .cmenu .tw input { width: 100%; box-sizing: border-box; font: 13px "JetBrains Mono", monospace; background: var(--kx-panel2); border: 1px solid var(--kx-line); color: var(--kx-ink); border-radius: 7px; padding: 5px 7px; }
+  .cmenu .tw2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .cmenu .tw2 button { text-align: center; }
+  .cmenu #twMsg .msg { font-size: 12px; margin: 0; }
+  .cmenu button.b { color: var(--kx-green); } .cmenu button.s { color: var(--kx-red); } .cmenu button.st { color: #f2a20f; }
+  .cmenu button:hover { background: var(--kx-panel2); }
+  .closebtns { display: inline-flex; gap: 6px; align-items: center; }
+  .closebtns input { width: 92px; font: 12px "JetBrains Mono", monospace; background: var(--kx-panel2); border: 1px solid var(--kx-line); color: var(--kx-ink); border-radius: 6px; padding: 3px 6px; }
+  table.orders tr.prow { cursor: pointer; } table.orders tr.prow:hover td { background: rgba(255,255,255,.03); }
+  .lnk { background: none; border: none; color: var(--kx-accent); cursor: pointer; padding: 0 4px; font-size: 12px; }
+  .bhead { display: flex; justify-content: flex-end; margin: -4px 0 6px; }
+  .pmodal { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .pmodal[hidden] { display: none !important; }
+  .pmbox { background: #11151b; border: 1px solid var(--kx-line); border-radius: 14px; width: min(560px, 100%); max-height: 90vh; overflow: auto; padding: 18px 20px; box-shadow: 0 20px 60px rgba(0,0,0,.7); }
+  .pmbox h3 { margin: 0 0 4px; font: 600 18px Sora, Inter, sans-serif; display: flex; justify-content: space-between; align-items: center; }
+  .pmbox h4 { margin: 16px 0 8px; font-size: 13px; color: var(--kx-soft); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .pmbox dl { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 6px 14px; margin: 10px 0 0; font-size: 13px; }
+  .pmbox dt { color: var(--kx-soft); } .pmbox dd { margin: 0; font-family: "JetBrains Mono", monospace; }
+  .pmbox .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .pmbox .row input { width: 130px; font: 13px "JetBrains Mono", monospace; background: var(--kx-panel2); border: 1px solid var(--kx-line); color: var(--kx-ink); border-radius: 8px; padding: 6px 8px; }
+  .pmbox .row label { font-size: 12px; color: var(--kx-soft); display: flex; flex-direction: column; gap: 3px; }
+  .pmbox button.act { border: 1px solid var(--kx-line); background: var(--kx-panel2); color: var(--kx-ink); border-radius: 8px; padding: 7px 12px; cursor: pointer; font-size: 13px; }
+  .pmbox button.act:hover { border-color: var(--kx-accent); } .pmbox button.act.main { background: var(--kx-accent); border-color: var(--kx-accent); color: #fff; }
+  .pmbox button.x { background: none; border: none; color: var(--kx-soft); font-size: 20px; cursor: pointer; }
+  .pmbox ul { margin: 0; padding: 0; list-style: none; font-size: 13px; } .pmbox li { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
+  .closebtns button { font-size: 12px; padding: 3px 9px; border-radius: 7px; border: 1px solid var(--kx-line); background: none; color: var(--kx-ink); cursor: pointer; }
+  .closebtns button:hover { border-color: var(--kx-accent); }
+  #chart.dragging { cursor: ns-resize; }
+  .ohlc { font: 12px "JetBrains Mono", monospace; color: var(--kx-soft); }
+  .empty[hidden] { display: none; }
+  .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--kx-soft); pointer-events: none; text-align: center; padding: 20px; }
+
+  /* order book */
+  .book { font-size: 12.5px; }
+  .book .hdr, .book .lv { display: grid; grid-template-columns: 1fr 1fr 1fr; padding: 2px 14px; position: relative; }
+  .book .hdr { color: var(--kx-soft); font-family: Inter, sans-serif; font-size: 12px; padding-bottom: 6px; }
+  .book .lv { cursor: pointer; }
+  .book .lv:hover { background: rgba(255,255,255,.04); }
+  .book .lv span { position: relative; z-index: 1; text-align: right; }
+  .book .lv span:first-child, .book .hdr span:first-child { text-align: left; }
+  .book .hdr span { text-align: right; }
+  .book .bar { position: absolute; top: 1px; bottom: 1px; right: 0; z-index: 0; opacity: .16; }
+  .book .ask .bar { background: var(--kx-red); } .book .bid .bar { background: var(--kx-green); }
+  .book .ask span:first-child { color: var(--kx-red); } .book .bid span:first-child { color: var(--kx-green); }
+  .asks { display: flex; flex-direction: column; justify-content: flex-end; min-height: 250px; }
+  .bids { min-height: 250px; }
+  .mid { display: flex; justify-content: space-between; align-items: baseline; padding: 8px 14px; border-top: 1px solid var(--kx-line); border-bottom: 1px solid var(--kx-line); margin: 4px 0; }
+  .mid b { font: 600 17px "JetBrains Mono", monospace; }
+
+  /* form */
+  .side { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+  .side button { padding: 9px; font-weight: 600; background: none; color: var(--kx-soft); }
+  .side button.on.buy { background: var(--kx-green); border-color: var(--kx-green); color: #04140a; }
+  .side button.on.sell { background: var(--kx-red); border-color: var(--kx-red); color: #fff; }
+  .form label { display: flex; justify-content: space-between; font-size: 12px; color: var(--kx-soft); margin: 10px 0 4px; }
+  .field { position: relative; }
+  .field input { padding-right: 64px; font-family: "JetBrains Mono", monospace; }
+  .field .unit { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); color: var(--kx-soft); font-size: 12px; }
+  .pcts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 8px; }
+  .pcts button { padding: 4px; font-size: 12px; background: none; color: var(--kx-soft); }
+  .go { width: 100%; margin-top: 14px; padding: 11px; font-weight: 700; border: 0; }
+  .go.buy { background: var(--kx-green); color: #04140a; } .go.sell { background: var(--kx-red); color: #fff; }
+  .ctype { background: var(--kx-panel2); color: var(--kx-ink); border: 1px solid var(--kx-line); border-radius: 8px; padding: 4px 8px; font-size: 12.5px; cursor: pointer; margin-right: auto; margin-left: 8px; }
+  .go:disabled { opacity: .55; cursor: not-allowed; }
+  .go.connect { background: var(--kx-ink); color: var(--kx-bg); }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 12px 0 0; font-size: 12.5px; }
+  dt { color: var(--kx-soft); } dd { margin: 0; text-align: right; font-family: "JetBrains Mono", monospace; }
+  .msg { padding: 8px 10px; border-radius: 8px; margin-top: 10px; font-size: 13px; word-break: break-word; }
+  .msg.error { background: #ff5b6e22; color: #ffb3bd; } .msg.success { background: #25c47c22; color: #9ff0c9; } .msg.info { background: #2bb5e022; color: #a9e3f6; }
+  .opts { display: flex; gap: 12px; font-size: 12px; color: var(--kx-soft); margin-top: 10px; align-items: center; flex-wrap: wrap; }
+  .opts input { width: auto; }
+
+  /* trades + orders */
+  .trades { font-size: 12.5px; max-height: 380px; overflow: auto; }
+  .trades .hdr, .trades .t { display: grid; grid-template-columns: 1fr 1fr 64px; padding: 2px 14px; }
+  .trades .hdr { color: var(--kx-soft); font-family: Inter, sans-serif; font-size: 12px; padding-bottom: 6px; position: sticky; top: 0; background: rgba(20,24,31,.95); }
+  .trades span:not(:first-child) { text-align: right; }
+  .trades .t.new { animation: flash 1s; }
+  @keyframes flash { from { background: rgba(255,106,43,.18); } to { background: transparent; } }
+  .bottom .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; flex-wrap: wrap; }
+  table.orders { width: 100%; border-collapse: collapse; font-size: 12.5px; background: none !important; backdrop-filter: none; }
+  table.orders th { text-align: right; color: var(--kx-soft); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--kx-line); }
+  table.orders td { text-align: right; padding: 6px 8px; border-bottom: 1px solid rgba(38,43,51,.6); }
+  table.orders td, table.orders th { white-space: nowrap; }
+  #bottomBody { overflow-x: auto; }
+  table.orders th:first-child, table.orders td:first-child { text-align: left; }
+  table.orders button { padding: 3px 9px; font-size: 12px; }
+  .scroll { overflow-x: auto; }
+  footer { max-width: 1480px; margin: 0 auto; padding: 0 max(12px, 2vw) 30px; color: var(--kx-soft); font-size: 12px; }
+  footer a { color: var(--kx-soft); }
+</style>
+<link rel="stylesheet" href="kaptra-theme.css">
+<script src="kaptra-i18n.js" defer></script>
+<script src="kaptra-ui.js" defer></script>
+<script src="lightweight-charts.standalone.production.js" defer></script>
+</head>
+<body>
+<main>
+  <section class="panel mhead">
+    <button class="pair" id="pairBtn" aria-haspopup="listbox"><span id="pairName">—</span><span class="caret">▼</span></button>
+    <button class="flip" id="flipBtn" type="button" title="Перевернуть цену пары">⇄</button>
+    <div class="stat big"><span>Цена</span><b id="sLast">—</b></div>
+    <div class="stat"><span>24 ч</span><b id="sChange">—</b></div>
+    <div class="stat"><span>Макс. 24 ч</span><b id="sHigh">—</b></div>
+    <div class="stat"><span>Мин. 24 ч</span><b id="sLow">—</b></div>
+    <div class="stat"><span>Объём 24 ч</span><b id="sVol">—</b></div>
+    <div class="stat" id="sPoolBox" hidden><span>Цена пула</span><b id="sPool">—</b></div>
+    <div class="badges"><span class="badge off" id="live">нет связи</span><span class="badge">Тестнет</span></div>
+    <div class="panel picker" id="picker" hidden>
+      <input id="pickSearch" placeholder="Поиск рынка" autocomplete="off">
+      <table><thead><tr><th>Рынок</th><th>Цена</th><th>24 ч</th><th>Объём</th></tr></thead><tbody id="pickList"></tbody></table>
+    </div>
+  </section>
+
+  <div class="grid">
+    <section class="panel chart">
+      <div class="top">
+        <div class="tabs" id="ivTabs"></div>
+        <select id="ctype" class="ctype" title="Вид графика">
+          <option value="candles">Японские свечи</option><option value="hollow">Полые свечи</option><option value="heikin">Heikin Ashi</option>
+          <option value="bars">Бары</option><option value="line">Линия</option><option value="area">Область</option><option value="baseline">Базовая линия</option>
+        </select>
+        <div class="ohlc" id="ohlc"></div>
+      </div>
+      <div id="chart"><div class="empty" id="chartEmpty" hidden>Сделок пока нет. График появится после первой сделки.</div>
+        <div class="cmenu" id="cmenu" hidden></div></div>
+      <div class="muted small" style="padding:6px 4px 0">Правая кнопка мыши на графике открывает окно заявки по этой цене. Потяните от линии текущей цены вниз, чтобы продать, или вверх, чтобы купить: там, где отпустите, встанет тейк-профит. Линии ваших ордеров и стопов можно перетаскивать, клик по линии её отменяет.</div>
+    </section>
+
+    <section class="panel bookp">
+      <h3>Стакан</h3>
+      <div class="book">
+        <div class="hdr"><span>Цена</span><span id="bhAmt">Кол-во</span><span>Итого</span></div>
+        <div class="asks" id="asks"></div>
+        <div class="mid"><b id="midLast">—</b><span class="muted small" id="spread"></span></div>
+        <div class="bids" id="bids"></div>
+      </div>
+    </section>
+
+    <section class="panel form">
+      <div class="side"><button class="buy on" id="sideBuy">Купить</button><button class="sell" id="sideSell">Продать</button></div>
+      <div class="tabs" id="typeTabs"><button class="on" data-t="limit">Лимитный</button><button data-t="market">Рыночный</button></div>
+      <label id="priceLbl"><span>Цена</span><span class="muted" id="bestHint"></span></label>
+      <div class="field" id="priceField"><input id="price" inputmode="decimal" autocomplete="off"><span class="unit" id="priceUnit"></span></div>
+      <label><span>Количество</span><span class="muted" id="avail"></span></label>
+      <div class="field"><input id="amount" inputmode="decimal" autocomplete="off"><span class="unit" id="amtUnit"></span></div>
+      <div class="pcts" id="pcts"><button data-p="25">25%</button><button data-p="50">50%</button><button data-p="75">75%</button><button data-p="100">100%</button></div>
+      <label><span id="totalLbl">Итого</span></label>
+      <div class="field"><input id="total" inputmode="decimal" autocomplete="off"><span class="unit" id="totUnit"></span></div>
+      <div class="opts" id="limitOpts"><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="postOnly"> Только мейкер</label></div>
+      <dl id="summary"></dl>
+      <button class="go connect" id="goBtn">Подключить Keplr</button>
+      <div id="formMsg"></div>
+      <p class="muted small" style="margin:12px 0 0">Ордер подписывает ваш кошелёк Keplr и исполняется сетью. Биржа не хранит ваши средства. Комиссия тейкера <span id="feeTxt">0,1%</span>, мейкер платит 0.</p>
+    </section>
+
+    <section class="panel tradesp">
+      <h3>Сделки</h3>
+      <div class="trades" id="trades"><div class="hdr"><span>Цена</span><span>Кол-во</span><span>Время</span></div></div>
+    </section>
+
+    <div class="pmodal" id="pmodal" hidden><div class="pmbox" id="pmBox"></div></div>
+    <section class="panel bottom">
+      <div class="top">
+        <div class="tabs" id="botTabs"><button class="on" data-b="pos">Позиции</button><button data-b="open">Открытые ордера</button><button data-b="closed">Закрытые позиции</button><button data-b="mine">История сделок</button></div>
+        <button id="cancelAll" hidden>Отменить все</button>
+      </div>
+      <div class="scroll" id="bottomBody"><p class="muted">Подключите Keplr, чтобы видеть свои ордера.</p></div>
+    </section>
+  </div>
+</main>
+<footer>
+  Тестовая сеть: все токены тестовые и ничего не стоят. Ликвидность в стакане создаёт бот маркет-мейкера, чтобы биржу можно было попробовать до прихода трейдеров.
+  · <a href="https://kaptra.xyz/docs/exchange-api.md" id="apiLink">API биржи для ботов</a>
+  · Графики: <a href="https://www.tradingview.com/" rel="noopener" target="_blank">TradingView Lightweight Charts™</a>
+</footer>
+
+<script type="module">
+import { Client, OrderbookMsgs, Side, TimeInForce, sendTx, toBase, fromB64 } from './kaptra-tx.js';
+
+// ---------------------------------------------------------------- config
+const DEFAULTS = { chainId: 'kaptra-local-1', chainName: 'Kaptra Local', rest: 'http://localhost:1317', rpc: 'http://localhost:26657', api: 'http://localhost:8090', explorer: 'http://localhost:8082/' };
+const qs = new URLSearchParams(location.search);
+const cfg = { ...DEFAULTS };
+// node and service addresses from the link only on a developer's own computer: on the
+// real site a link like ?api=https://evil… would show a fake market and have people
+// sign real trades against it
+if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) for (const k of Object.keys(DEFAULTS)) if (qs.get(k)) cfg[k] = qs.get(k);
+const client = new Client(cfg.rest);
+const chain = { chainId: cfg.chainId, feeDenom: 'ukptr', gasPrice: 0.005 };
+const API = cfg.api.replace(/\/$/, '') + '/api/v1';
+const WS_URL = cfg.api.replace(/\/$/, '').replace(/^http/, 'ws') + '/ws';
+const LANG = document.documentElement.lang || 'en';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const show = (el, html, kind = 'info') => { el.innerHTML = html ? `<div class="msg ${kind}">${html}</div>` : ''; };
+const friendly = (m) => /Failed to fetch|NetworkError/.test(m) ? 'Узел или API биржи недоступны. Попробуйте позже.'
+  : /Request rejected/.test(m) ? 'Вы отклонили транзакцию в Keplr.' : /insufficient funds/.test(m) ? lowFunds(m) : m;
+const fmtErr = (e) => { if (e.html) return e.html; return fmtErr0(e); };
+const fmtErr0 = (e) => { const m = friendly(e.message || String(e)); return /^<span>Не хватает<\/span>/.test(m) ? m : esc(m); };
+// a coin by denom: symbol and decimals from the markets list
+function coinOf(denom) {
+  for (const m of markets) {
+    if (m.base === denom) return { sym: m.base_symbol, dec: m.base_decimals };
+    if (m.quote === denom) return { sym: m.quote_symbol, dec: m.quote_decimals };
+  }
+  return { sym: denom, dec: 0 };
+}
+const notEnough = (sym, have, need) => `<span>Не хватает</span> ${esc(sym)}: <span>у вас</span> ${fmtAmt(have)}, <span>нужно</span> ${fmtAmt(need)}.`;
+// "spendable balance 31362955ukptr is smaller than 1155082500ukptr" -> Not enough KPTR: you have 31.36, you need 1155.08
+function lowFunds(m) {
+  const r = /balance (\d+)([a-z][\w/]*) is smaller than (\d+)([a-z][\w/]*)/i.exec(m);
+  if (!r) return 'Недостаточно средств.';
+  const c = coinOf(r[4]);
+  return notEnough(c.sym, Number(r[1]) / 10 ** c.dec, Number(r[3]) / 10 ** c.dec);
+}
+
+let market = null;       // ticker of the current market
+let markets = [];
+let wallet = null;
+let side = 'buy', type = 'limit', interval = localStorage.getItem('kaptra-iv') || '15m';
+let book = { bids: [], asks: [] };
+let balances = {};
+let feeRate = 0.001;
+
+// ---------------------------------------------------------------- numbers
+const lang = () => document.documentElement.lang || 'en';
+function fmt(v, maxFrac = 8) {
+  if (v === '' || v === null || v === undefined) return '—';
+  const n = Number(v);
+  if (!isFinite(n)) return String(v);
+  const abs = Math.abs(n);
+  const d = abs === 0 ? 2 : abs >= 1000 ? 2 : abs >= 1 ? 4 : Math.min(maxFrac, Math.max(4, 1 - Math.floor(Math.log10(abs)) + 3));
+  return n.toLocaleString(lang(), { minimumFractionDigits: Math.min(d, 2), maximumFractionDigits: d });
+}
+const fmtAmt = (v) => Number(v).toLocaleString(lang(), { maximumFractionDigits: Number(v) >= 100 ? 2 : 4 });
+// display-only flip: show QUOTE/BASE (e.g. BTC/KPTR) instead of BASE/QUOTE; orders stay in market terms
+let inv = false;
+const ip = (p) => { const n = Number(p); return inv ? (n ? 1 / n : 0) : n; };
+const baseSym = () => (inv ? market?.quote_symbol : market?.base_symbol) || '';
+const quoteSym = () => (inv ? market?.base_symbol : market?.quote_symbol) || '';
+function priceDigits() {
+  const p = ip(market?.last_price || market?.best_ask || market?.best_bid || 1);
+  if (!p) return 6;
+  return Math.min(10, Math.max(2, 4 - Math.floor(Math.log10(p))));
+}
+// shiftDec("0.105", -0) etc: multiply a decimal string by 10^n exactly
+function shiftDec(s, n) {
+  s = String(s).trim().replace(',', '.');
+  if (!/^\d+(\.\d+)?$/.test(s)) throw new Error('Неверное число: ' + s);
+  let [i, f = ''] = s.split('.');
+  if (n > 0) { f = f.padEnd(n, '0'); i = i + f.slice(0, n); f = f.slice(n); }
+  else if (n < 0) { i = i.padStart(-n + 1, '0'); f = i.slice(i.length + n) + f; i = i.slice(0, i.length + n); }
+  i = i.replace(/^0+(?=\d)/, ''); f = f.replace(/0+$/, '');
+  return f ? `${i}.${f}` : i;
+}
+const num = (id) => { const v = $(id).value.trim().replace(',', '.'); return v === '' ? NaN : Number(v); };
+const clean = (v, d) => { const s = Number(v).toFixed(d); return s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s; };
+
+// ---------------------------------------------------------------- API
+async function api(path) {
+  const r = await fetch(API + path);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+
+// ---------------------------------------------------------------- chart
+let chart, candles, volume, lastCandles = [];
+const tzShift = -new Date().getTimezoneOffset() * 60;
+function initChart() {
+  const LW = window.LightweightCharts;
+  chart = LW.createChart($('chart'), {
+    autoSize: true,
+    layout: { background: { color: 'transparent' }, textColor: '#a3a9b3', fontFamily: 'Inter, system-ui, sans-serif', attributionLogo: true },
+    grid: { vertLines: { color: 'rgba(38,43,51,.5)' }, horzLines: { color: 'rgba(38,43,51,.5)' } },
+    rightPriceScale: { borderColor: '#262b33' },
+    timeScale: { borderColor: '#262b33', timeVisible: true, secondsVisible: false },
+    crosshair: { mode: LW.CrosshairMode.Normal },
+  });
+  makeSeries();
+  volume = chart.addSeries(LW.HistogramSeries, { priceFormat: { type: 'volume' }, priceScaleId: 'vol', color: 'rgba(43,181,224,.4)' });
+  chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+  chart.subscribeCrosshairMove((p) => {
+    // O H L C of the real candle under the cursor, whatever the chart type
+    const t = p?.time !== undefined ? p.time - tzShift : null;
+    const c = t !== null ? lastCandles.find((x) => x.time === t) : null;
+    const last = lastCandles[lastCandles.length - 1];
+    $('ohlc').textContent = ohlcText((c && toBar(c)) || (last && toBar(last)));
+  });
+}
+// chart type: Japanese candles, hollow candles, Heikin Ashi, bars, line, area, baseline (kept in the browser)
+const CTYPES = ['candles', 'hollow', 'heikin', 'bars', 'line', 'area', 'baseline'];
+let ctype = CTYPES.includes(localStorage.getItem('kaptra-ct')) ? localStorage.getItem('kaptra-ct') : 'candles';
+const UP = '#25c47c', DOWN = '#ff5b6e';
+function makeSeries() {
+  const LW = window.LightweightCharts;
+  if (candles) { for (const l of orderLines) candles.removePriceLine(l.line); orderLines = []; chart.removeSeries(candles); }
+  const pf = { type: 'price', precision: priceDigits(), minMove: Number('1e-' + priceDigits()) };
+  const candle = { upColor: UP, downColor: DOWN, borderVisible: false, wickUpColor: UP, wickDownColor: DOWN, priceFormat: pf };
+  candles = ctype === 'hollow' ? chart.addSeries(LW.CandlestickSeries, { ...candle, upColor: 'rgba(0,0,0,0)', borderVisible: true, borderUpColor: UP, borderDownColor: DOWN })
+    : ctype === 'bars' ? chart.addSeries(LW.BarSeries, { upColor: UP, downColor: DOWN, thinBars: false, priceFormat: pf })
+    : ctype === 'line' ? chart.addSeries(LW.LineSeries, { color: '#2bb5e0', lineWidth: 2, priceFormat: pf })
+    : ctype === 'area' ? chart.addSeries(LW.AreaSeries, { lineColor: '#2bb5e0', topColor: 'rgba(43,181,224,.35)', bottomColor: 'rgba(43,181,224,0)', lineWidth: 2, priceFormat: pf })
+    : ctype === 'baseline' ? chart.addSeries(LW.BaselineSeries, { topLineColor: UP, bottomLineColor: DOWN, topFillColor1: 'rgba(37,196,124,.25)', topFillColor2: 'rgba(37,196,124,0)', bottomFillColor1: 'rgba(255,91,110,0)', bottomFillColor2: 'rgba(255,91,110,.25)', priceFormat: pf })
+    : chart.addSeries(LW.CandlestickSeries, candle);
+  candles.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.22 } });
+}
+// candles as the chosen type draws them
+function seriesData(list) {
+  const bars = list.map(toBar);
+  if (ctype === 'line' || ctype === 'area' || ctype === 'baseline') return bars.map((b) => ({ time: b.time, value: b.close }));
+  if (ctype !== 'heikin') return bars;
+  const out = [];
+  for (const b of bars) {
+    const close = (b.open + b.high + b.low + b.close) / 4;
+    const prev = out[out.length - 1];
+    const open = prev ? (prev.open + prev.close) / 2 : (b.open + b.close) / 2;
+    out.push({ time: b.time, open, close, high: Math.max(b.high, open, close), low: Math.min(b.low, open, close) });
+  }
+  return out;
+}
+function applySeriesData() {
+  candles.setData(seriesData(lastCandles));
+  if (ctype === 'baseline' && lastCandles.length) candles.applyOptions({ baseValue: { type: 'price', price: toBar(lastCandles[0]).open } });
+}
+$('ctype').value = ctype;
+$('ctype').onchange = () => {
+  ctype = $('ctype').value; localStorage.setItem('kaptra-ct', ctype);
+  makeSeries(); applySeriesData(); drawOrderLines();
+};
+const toBar = (c) => (inv
+  ? { time: c.time + tzShift, open: ip(c.open), high: ip(c.low), low: ip(c.high), close: ip(c.close) }
+  : { time: c.time + tzShift, open: c.open, high: c.high, low: c.low, close: c.close });
+const toVol = (c) => { const b = toBar(c); return { time: b.time, value: inv ? (c.quote_volume || 0) : c.volume, color: b.close >= b.open ? 'rgba(37,196,124,.35)' : 'rgba(255,91,110,.35)' }; };
+const ohlcText = (b) => b ? `O ${fmt(b.open)}  H ${fmt(b.high)}  L ${fmt(b.low)}  C ${fmt(b.close)}` : ''; // b: a bar as drawn
+function setCandles(list) {
+  lastCandles = list;
+  const pd = priceDigits();
+  candles.applyOptions({ priceFormat: { type: 'price', precision: pd, minMove: Number('1e-' + pd) } });
+  // a drag on the chart turns autoscale off; a new market or interval must fit its own prices again
+  candles.priceScale().applyOptions({ autoScale: true });
+  applySeriesData();
+  volume.setData(list.map(toVol));
+  $('chartEmpty').hidden = list.length > 0;
+  const last = list[list.length - 1];
+  $('ohlc').textContent = ohlcText(last && toBar(last));
+}
+function updateCandles(list) {
+  for (const c of list) {
+    const last = lastCandles[lastCandles.length - 1];
+    if (last && c.time < last.time) continue;
+    if (last && c.time === last.time) lastCandles[lastCandles.length - 1] = c; else lastCandles.push(c);
+    if (ctype === 'heikin') applySeriesData(); else candles.update(seriesData([c])[0]);
+    volume.update(toVol(c));
+  }
+  $('chartEmpty').hidden = lastCandles.length > 0;
+}
+async function loadCandles() {
+  if (!market) return;
+  const j = await api(`/candles?market=${encodeURIComponent(market.market)}&interval=${interval}&limit=1000`);
+  setCandles(j.candles);
+  chart.timeScale().fitContent();
+}
+function renderIntervals() {
+  $('ivTabs').innerHTML = ['1m', '5m', '15m', '1h', '4h', '1d'].map((iv) => `<button data-iv="${iv}" class="${iv === interval ? 'on' : ''}">${iv}</button>`).join('');
+}
+$('ivTabs').onclick = (e) => {
+  const b = e.target.closest('button[data-iv]'); if (!b) return;
+  wsUnsub({ channel: 'candles', market: market.market, interval });
+  interval = b.dataset.iv; localStorage.setItem('kaptra-iv', interval); renderIntervals();
+  loadCandles().catch(console.error);
+  wsSub({ channel: 'candles', market: market.market, interval });
+};
+
+// ---------------------------------------------------------------- header + picker
+function renderTicker() {
+  const t = market; if (!t) return;
+  const shown = (p) => (p === '' || p === null || p === undefined ? p : ip(p));
+  $('pairName').textContent = `${baseSym()} / ${quoteSym()}`;
+  $('flipBtn').classList.toggle('on', inv);
+  document.title = `${t.last_price ? fmt(shown(t.last_price)) + ' · ' : ''}${baseSym()}/${quoteSym()} · Kaptra`;
+  $('sLast').textContent = fmt(shown(t.last_price));
+  const raw = Number(t.change_24h_pct || 0);
+  const ch = inv ? (raw > -100 ? (100 / (1 + raw / 100) - 100) : 0) : raw;
+  $('sChange').textContent = (ch > 0 ? '+' : '') + ch.toLocaleString(lang(), { maximumFractionDigits: 2 }) + '%';
+  $('sChange').className = ch > 0 ? 'up' : ch < 0 ? 'down' : '';
+  $('sLast').className = ch > 0 ? 'up' : ch < 0 ? 'down' : '';
+  $('sHigh').textContent = fmt(shown(inv ? t.low_24h : t.high_24h)); $('sLow').textContent = fmt(shown(inv ? t.high_24h : t.low_24h));
+  $('sVol').textContent = `${fmtAmt((inv ? t.quote_volume_24h : t.volume_24h) || 0)} ${baseSym()}`;
+  $('sPoolBox').hidden = !t.pool_price; $('sPool').textContent = fmt(shown(t.pool_price));
+  $('midLast').textContent = fmt(shown(t.last_price));
+  $('midLast').className = ch >= 0 ? 'up' : 'down';
+  for (const id of ['priceUnit', 'totUnit']) $(id).textContent = quoteSym();
+  $('amtUnit').textContent = baseSym();
+}
+function renderPicker() {
+  const q = $('pickSearch').value.trim().toUpperCase();
+  $('pickList').innerHTML = markets.filter((m) => !q || m.market.includes(q)).map((m) => {
+    const ch = Number(m.change_24h_pct || 0);
+    return `<tr class="row" data-m="${esc(m.market)}"><td>${esc(m.base_symbol)}<span class="muted">/${esc(m.quote_symbol)}</span>${m.order_book ? '' : ' <span class="badge">пул</span>'}</td>
+      <td class="num">${fmt(m.last_price)}</td><td class="num ${ch > 0 ? 'up' : ch < 0 ? 'down' : ''}">${ch.toLocaleString(lang(), { maximumFractionDigits: 2 })}%</td>
+      <td class="num">${fmtAmt(m.quote_volume_24h || 0)}</td></tr>`;
+  }).join('') || '<tr><td colspan="4" class="muted">Ничего не найдено</td></tr>';
+}
+$('pairBtn').onclick = (e) => { e.stopPropagation(); $('picker').hidden = !$('picker').hidden; if (!$('picker').hidden) { renderPicker(); $('pickSearch').focus(); } };
+$('pickSearch').oninput = renderPicker;
+$('flipBtn').onclick = (e) => {
+  e.stopPropagation(); inv = !inv;
+  $('price').value = ''; $('amount').value = ''; $('total').value = '';
+  const u = new URL(location.href); inv ? u.searchParams.set('flip', '1') : u.searchParams.delete('flip'); history.replaceState(null, '', u);
+  renderTicker(); renderBook(); setCandles(lastCandles); chart.timeScale().fitContent();
+  loadTrades().catch(console.error); refreshMine(); drawOrderLines();
+};
+inv = new URLSearchParams(location.search).get('flip') === '1';
+$('picker').onclick = (e) => { e.stopPropagation(); const r = e.target.closest('tr[data-m]'); if (r) { $('picker').hidden = true; selectMarket(r.dataset.m); } };
+document.addEventListener('click', () => { $('picker').hidden = true; });
+
+// ---------------------------------------------------------------- order book
+// the book as shown: flipped, our bids sell the quote coin (they are its asks) and our asks buy it.
+// Every level: price and amount in the shown pair, raw = the market price.
+function viewBook() {
+  const flip = (l) => ({ raw: l.price, price: ip(l.price), amount: Number(l.total), total: Number(l.amount) });
+  const keep = (l) => ({ raw: l.price, price: Number(l.price), amount: Number(l.amount), total: Number(l.total) });
+  return inv ? { asks: book.bids.map(flip), bids: book.asks.map(flip) } : { asks: book.asks.map(keep), bids: book.bids.map(keep) };
+}
+const plain = (n) => (n ? clean(Number(n.toPrecision(7)), 12) : "");
+function renderBook() {
+  const rows = 13;
+  // flipped: our bids are sellers of the quote coin, our asks its buyers
+  const { asks: A, bids: B } = viewBook();
+  const asks = A.slice(0, rows), bids = B.slice(0, rows);
+  const maxA = Math.max(...asks.map((l) => Number(l.amount)), 0), maxB = Math.max(...bids.map((l) => Number(l.amount)), 0);
+  const mx = Math.max(maxA, maxB) || 1;
+  const row = (l, cls) => `<div class="lv ${cls}" data-p="${esc(inv ? plain(l.price) : l.raw)}"><div class="bar" style="width:${(Number(l.amount) / mx * 100).toFixed(1)}%"></div><span>${fmt(l.price)}</span><span>${fmtAmt(l.amount)}</span><span>${fmtAmt(l.total)}</span></div>`;
+  $('asks').innerHTML = asks.slice().reverse().map((l) => row(l, 'ask')).join('') || '<div class="lv muted"><span>Продавцов нет</span></div>';
+  $('bids').innerHTML = bids.map((l) => row(l, 'bid')).join('') || '<div class="lv muted"><span>Покупателей нет</span></div>';
+  const a = Number(A[0]?.price), b = Number(B[0]?.price);
+  $('spread').textContent = a && b ? `спред ${((a - b) / a * 100).toLocaleString(lang(), { maximumFractionDigits: 2 })}%` : '';
+  $('bhAmt').textContent = `Кол-во (${baseSym()})`;
+  updateHints();
+}
+document.querySelector('.book').onclick = (e) => {
+  const l = e.target.closest('.lv[data-p]'); if (!l) return;
+  setType('limit'); $('price').value = l.dataset.p; recalc('amount');
+};
+async function loadBook() {
+  if (!market?.order_book && !market) return;
+  book = await api(`/orderbook?market=${encodeURIComponent(market.market)}&depth=50`);
+  renderBook();
+}
+
+// ---------------------------------------------------------------- trades
+let seenTrades = new Set();
+function renderTrades(list, fresh = false) {
+  const box = $('trades');
+  const html = list.map((t) => {
+    const isNew = fresh && !seenTrades.has(t.id); seenTrades.add(t.id);
+    const tm = new Date(t.time).toLocaleTimeString(lang(), { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+    return `<div class="t${isNew ? ' new' : ''}" title="${t.source === 'amm' ? 'через пул' : 'стакан'}"><span class="${(t.side === 'buy') !== inv ? 'up' : 'down'}">${fmt(ip(t.price))}</span><span>${fmtAmt(inv ? t.total : t.amount)}</span><span class="muted">${tm}</span></div>`;
+  }).join('');
+  if (fresh) {
+    box.querySelector('.hdr').insertAdjacentHTML('afterend', html);
+    [...box.querySelectorAll('.t')].slice(80).forEach((n) => n.remove());
+  } else {
+    box.innerHTML = '<div class="hdr"><span>Цена</span><span>Кол-во</span><span>Время</span></div>' + (html || '<div class="t muted"><span>Сделок пока нет</span></div>');
+  }
+}
+async function loadTrades() {
+  const j = await api(`/trades?market=${encodeURIComponent(market.market)}&limit=80`);
+  seenTrades = new Set(); renderTrades(j.trades);
+}
+
+// ---------------------------------------------------------------- websocket
+let ws = null, wsSubs = new Map(), wsOk = false, pollTimer = null;
+const subKey = (s) => `${s.channel}|${s.market || ''}|${s.interval || ''}`;
+function wsSend(o) { if (ws?.readyState === 1) ws.send(JSON.stringify(o)); }
+function wsSub(s) { wsSubs.set(subKey(s), s); wsSend({ op: 'subscribe', ...s }); }
+function wsUnsub(s) { wsSubs.delete(subKey(s)); wsSend({ op: 'unsubscribe', ...s }); }
+function setLive(on) {
+  wsOk = on; $('live').className = 'badge ' + (on ? 'live' : 'off'); $('live').textContent = on ? 'онлайн' : 'нет связи';
+  clearInterval(pollTimer);
+  // fallback only while the live connection is down, and only on a visible tab
+  if (!on) pollTimer = setInterval(() => { if (!document.hidden) refreshAll().catch(() => {}); }, 10000);
+}
+// reconnect with a growing, random delay: after a server restart a thousand
+// open tabs must not all come back in the same second
+let wsTries = 0;
+function connectWS() {
+  try { ws = new WebSocket(WS_URL); } catch (e) { setLive(false); return; }
+  ws.onopen = () => { wsTries = 0; setLive(true); for (const s of wsSubs.values()) wsSend({ op: 'subscribe', ...s }); };
+  ws.onclose = () => { setLive(false); wsTries++; setTimeout(connectWS, Math.min(30000, 1500 * 2 ** Math.min(wsTries, 5)) * (0.5 + Math.random())); };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (!market || (m.market && m.market !== market.market)) return;
+    if (m.type === 'orderbook') { book = m.data; renderBook(); }
+    else if (m.type === 'ticker') { market = m.data; renderTicker(); }
+    else if (m.type === 'trades') { m.snapshot ? (seenTrades = new Set(), renderTrades(m.data)) : renderTrades(m.data, true); if (!m.snapshot && wallet) { if (m.data.some((t) => t.taker === wallet.address || t.maker === wallet.address)) mineChanged(); else pnlTick(); } }
+    else if (m.type === 'candles' && m.interval === interval) { m.snapshot ? setCandles(m.data) : updateCandles(m.data); }
+  };
+}
+
+// my orders, positions and balances: reloaded when one of my own trades comes
+// in (not on every trade of the market bot), at most once a second
+let mineTimer = 0;
+function mineChanged() {
+  clearTimeout(mineTimer);
+  mineTimer = setTimeout(() => { refreshMine(); loadMyOrders(); loadBalances().catch(() => {}); }, 1000);
+}
+
+// someone else's trade moves the price: the profit columns of my positions
+// follow it at most every 10 s (that data comes from the market service, not the node)
+let pnlAt = 0;
+function pnlTick() {
+  if (bottom === 'open' || document.hidden || Date.now() - pnlAt < 10000) return;
+  pnlAt = Date.now(); refreshMine();
+}
+
+// ---------------------------------------------------------------- market
+async function refreshAll() {
+  const j = await api('/markets'); markets = j.markets;
+  const t = markets.find((x) => x.market === market?.market); if (t) { market = t; renderTicker(); }
+  await Promise.all([loadBook(), loadTrades()]);
+  if (!wsOk) await loadCandles();
+}
+async function selectMarket(name) {
+  if (market) for (const s of [...wsSubs.values()]) wsUnsub(s);
+  if (market && market.market !== name) { inv = false; const u = new URL(location.href); u.searchParams.delete('flip'); history.replaceState(null, '', u); }
+  market = markets.find((m) => m.market === name) || markets[0];
+  if (!market) { $('pairName').textContent = 'Рынков пока нет'; return; }
+  const u = new URL(location.href); u.searchParams.set('market', market.market); history.replaceState(null, '', u);
+  renderTicker(); book = { bids: [], asks: [] }; renderBook();
+  $('price').value = ''; $('amount').value = ''; $('total').value = '';
+  await Promise.all([loadBook().catch(console.error), loadTrades().catch(console.error), loadCandles().catch(console.error)]);
+  for (const ch of ['ticker', 'orderbook', 'trades']) wsSub({ channel: ch, market: market.market });
+  wsSub({ channel: 'candles', market: market.market, interval });
+  if (wallet) { loadBalances(); refreshMine(); }
+  loadMyOrders();
+  updateHints();
+}
+
+// ---------------------------------------------------------------- form
+function setSide(s) {
+  side = s; $('sideBuy').classList.toggle('on', s === 'buy'); $('sideSell').classList.toggle('on', s === 'sell');
+  updateHints();
+}
+function setType(t) {
+  type = t; document.querySelectorAll('#typeTabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
+  $('priceField').style.opacity = t === 'market' ? .5 : 1; $('price').disabled = t === 'market';
+  $('limitOpts').hidden = t === 'market';
+  if (t === 'market') $('price').value = '';
+  updateHints();
+}
+$('sideBuy').onclick = () => setSide('buy'); $('sideSell').onclick = () => setSide('sell');
+$('typeTabs').onclick = (e) => { const b = e.target.closest('button[data-t]'); if (b) setType(b.dataset.t); };
+
+// walk the book: what amount of base costs (buy) or brings (sell), and the worst price
+function walk(amount) {
+  const vb = viewBook();
+  const levels = side === 'buy' ? vb.asks : vb.bids;
+  let left = amount, total = 0, worst = null;
+  for (const l of levels) {
+    if (left <= 0) break;
+    const q = Math.min(left, Number(l.amount));
+    total += q * Number(l.price); left -= q; worst = l.price;
+  }
+  return { total, worst, filled: amount - left };
+}
+function recalc(from) {
+  const p = type === 'limit' ? num('price') : null;
+  const a = num('amount'), t = num('total');
+  const qd = Math.min(viewDec(false), 8), bd = Math.min(viewDec(true), 8);
+  if (from === 'total' && !isNaN(t)) {
+    const vb = viewBook();
+    const pp = p || Number((side === 'buy' ? vb.asks[0] : vb.bids[0])?.price);
+    if (pp) $('amount').value = clean(t / pp, bd);
+  } else if (!isNaN(a)) {
+    const tot = type === 'limit' ? (p ? a * p : NaN) : walk(a).total;
+    $('total').value = isNaN(tot) ? '' : clean(tot, qd);
+  }
+  updateHints();
+}
+['price', 'amount'].forEach((id) => $(id).addEventListener('input', () => recalc('amount')));
+$('total').addEventListener('input', () => recalc('total'));
+$('pcts').onclick = (e) => {
+  const b = e.target.closest('button[data-p]'); if (!b || !market) return;
+  const pct = Number(b.dataset.p) / 100;
+  if (side === 'sell') { $('amount').value = clean(balanceOf(viewDenom(true)) * pct, Math.min(viewDec(true), 8)); recalc('amount'); }
+  else { $('total').value = clean(balanceOf(viewDenom(false)) * pct * 0.998, Math.min(viewDec(false), 8)); recalc('total'); }
+};
+const balanceOf = (denom) => Number(balances[denom] || 0) / 10 ** (denom === market?.base ? market.base_decimals : market?.quote_decimals ?? 6);
+// the coin shown as base (true) or quote (false), and its decimals
+const viewDenom = (b) => (b !== inv ? market?.base : market?.quote);
+const viewDec = (b) => ((b !== inv ? market?.base_decimals : market?.quote_decimals) ?? 6);
+
+// what an order locks, in market terms: quote for a buy, base for a sell
+function spendOf(mside, price, amountBase) {
+  return mside === 'buy' ? { denom: market.quote, need: price * amountBase } : { denom: market.base, need: amountBase };
+}
+function checkFunds(mside, price, amountBase) {
+  if (!wallet || !(balances[market.base] !== undefined)) return;
+  const s = spendOf(mside, price, amountBase), have = balanceOf(s.denom);
+  if (s.need > have * (1 + 1e-9)) {
+    const c = coinOf(s.denom);
+    throw Object.assign(new Error('low'), { html: notEnough(c.sym, have, s.need) });
+  }
+}
+function updateHints() {
+  if (!market) return;
+  const vb = viewBook();
+  const best = side === 'buy' ? vb.asks[0] : vb.bids[0];
+  $('bestHint').textContent = best ? `лучшая ${fmt(best.price)}` : '';
+  $('avail').textContent = wallet ? `доступно ${fmtAmt(balanceOf(viewDenom(side !== 'buy')))} ${side === 'buy' ? quoteSym() : baseSym()}` : '';
+  const a = num('amount');
+  const rows = [];
+  if (type === 'market' && a > 0) {
+    const w = walk(a);
+    rows.push(['Средняя цена', w.filled ? fmt(w.total / w.filled) : '—']);
+    if (w.filled < a) rows.push(['В стакане есть', `${fmtAmt(w.filled)} ${baseSym()}`]);
+  }
+  if (a > 0) {
+    const fee = side === 'buy' ? `${fmt(a * feeRate)} ${baseSym()}` : `${fmt(num('total') * feeRate)} ${quoteSym()}`;
+    rows.push(['Комиссия, если исполнится сразу', fee]);
+  }
+  $('summary').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  const btn = $('goBtn');
+  if (!wallet) { btn.className = 'go connect'; btn.textContent = 'Подключить Keplr'; }
+  else { btn.className = 'go ' + side; btn.textContent = `${side === 'buy' ? 'Купить' : 'Продать'} ${baseSym()}`; }
+  // not enough to pay: say how much is missing, offer the faucet and hold the button
+  btn.disabled = false;
+  if (wallet && a > 0 && balances[market.base] !== undefined) {
+    const spendDenom = viewDenom(side !== 'buy');
+    let need = side === 'buy' ? num('total') : a;
+    if (type === 'market' && side === 'buy') { const w = walk(a); need = w.worst ? a * Number(w.worst) * 1.01 : NaN; }
+    const have = balanceOf(spendDenom);
+    if (need > have * (1 + 1e-9)) {
+      const c = coinOf(spendDenom);
+      btn.disabled = true; btn.innerHTML = `<span>Не хватает</span> ${esc(c.sym)}`;
+      show($('formMsg'), notEnough(c.sym, have, need), 'error');
+    } else if (/Не хватает|Not enough|No hay suficiente/.test($('formMsg').textContent)) show($('formMsg'), '');
+  }
+}
+
+async function placeOrder() {
+  if (!wallet) return connect();
+  const msgEl = msgBox();
+  try {
+    let a = $('amount').value.trim().replace(',', '.');
+    if (!(Number(a) > 0)) throw new Error('Укажите количество');
+    let priceDisp, tif, mside = side;
+    if (type === 'limit') {
+      priceDisp = $('price').value.trim().replace(',', '.');
+      if (!(Number(priceDisp) > 0)) throw new Error('Укажите цену');
+      tif = $('postOnly').checked ? TimeInForce.POST_ONLY : TimeInForce.GTC;
+    } else {
+      const w = walk(Number(a));
+      if (!w.worst) throw new Error('В стакане нет встречных заявок. Поставьте лимитный ордер.');
+      // worst level plus 1% so a book that moved a little still fills; IOC never rests
+      priceDisp = String(Number(w.worst) * (side === 'buy' ? 1.01 : 0.99));
+      tif = TimeInForce.IOC;
+    }
+    if (inv) {
+      // shown pair is QUOTE/BASE: buying the shown coin is selling the market's base, at 1/price,
+      // for amount × price of the base
+      const pv = Number(priceDisp);
+      mside = side === 'buy' ? 'sell' : 'buy';
+      const d = Math.min(market.base_decimals, 12);
+      a = clean(Math.floor(Number(a) * pv * 10 ** d) / 10 ** d, d);
+      priceDisp = String(1 / pv);
+      if (!(Number(a) > 0)) throw new Error('Слишком маленькое количество');
+    }
+    checkFunds(mside, Number(priceDisp), Number(a));
+    await submit([placeMsg(mside, priceDisp, a, tif)]);
+    $('amount').value = ''; $('total').value = '';
+  } catch (e) { show(msgEl, fmtErr(e), 'error'); }
+}
+// an order in market terms: price in quote per base and amount in base, display units
+// display price in market terms -> raw price (quote base units per base unit)
+function rawPrice(priceDisp, m = market) {
+  let p = Number(priceDisp).toPrecision(12);
+  if (/e/i.test(p)) p = Number(p).toFixed(18);
+  return shiftDec(p, m.quote_decimals - m.base_decimals);
+}
+function placeMsg(mside, priceDisp, amountDisp, tif, m = market) {
+  return OrderbookMsgs.place({
+    owner: wallet.address, base: m.base, quote: m.quote, side: mside === 'buy' ? Side.BUY : Side.SELL,
+    price: rawPrice(priceDisp, m), quantity: toBase(String(amountDisp), m.base_decimals), timeInForce: tif,
+  });
+}
+// a side, price and amount as shown (maybe flipped) -> the market's own terms
+function toMarket(sd, viewPrice, viewAmount) {
+  if (!inv) return { mside: sd, price: viewPrice, amount: clean(viewAmount, Math.min(market.base_decimals, 12)) };
+  const d = Math.min(market.base_decimals, 12);
+  return { mside: sd === 'buy' ? 'sell' : 'buy', price: 1 / viewPrice, amount: clean(Math.floor(viewAmount * viewPrice * 10 ** d) / 10 ** d, d) };
+}
+// stop-market: when the last price reaches the trigger it sells (buys) at once, at most 2% worse
+const STOP_SLIP = 0.02;
+function stopMsg(mside, triggerDisp, quantityRaw, limitDisp, tif = TimeInForce.IOC, m = market) {
+  return OrderbookMsgs.stop({
+    owner: wallet.address, base: m.base, quote: m.quote, side: mside === 'buy' ? Side.BUY : Side.SELL,
+    trigger: rawPrice(triggerDisp, m), limit: rawPrice(limitDisp ?? triggerDisp * (mside === 'buy' ? 1 + STOP_SLIP : 1 - STOP_SLIP), m),
+    quantity: quantityRaw, timeInForce: tif,
+  });
+}
+// a stop must wait: in market terms a sell stop below the last price, a buy stop above it
+function checkStop(mside, triggerDisp, m = market, flipped = inv) {
+  const last = Number(m.last_price || 0);
+  if (!last) return;
+  if (mside === 'sell' && triggerDisp >= last) throw new Error(flipped ? 'Стоп на покупку ставится выше текущей цены.' : 'Стоп на продажу ставится ниже текущей цены.');
+  if (mside === 'buy' && triggerDisp <= last) throw new Error(flipped ? 'Стоп на продажу ставится ниже текущей цены.' : 'Стоп на покупку ставится выше текущей цены.');
+}
+async function placeStop(sd, viewPrice) {
+  try {
+    const a = num('amount');
+    if (!(a > 0)) { show($('formMsg'), 'Укажите количество в форме, затем выберите стоп на графике.', 'error'); $('amount').focus(); return; }
+    const t = toMarket(sd, viewPrice, a);
+    if (!(Number(t.amount) > 0)) throw new Error('Слишком маленькое количество');
+    checkStop(t.mside, t.price);
+    await submit([stopMsg(t.mside, t.price, toBase(t.amount, market.base_decimals))], 'Стоп-ордер принят сетью. Он сработает, когда цена дойдёт до линии.');
+  } catch (e) { show($('formMsg'), fmtErr(e), 'error'); }
+}
+// where tx messages go: the order form, or the position window while it is open
+const msgBox = () => (!$('pmodal').hidden ? $('pmMsg') : !$('cmenu').hidden && $('twMsg') ? $('twMsg') : $('formMsg'));
+async function submit(msgs, ok = 'Ордер принят сетью.') {
+  const msgEl = msgBox();
+  show(msgEl, 'Подтвердите транзакцию в Keplr…');
+  const res = await sendTx(client, chain, wallet, msgs);
+  show(msgEl, `${ok} <a href="${cfg.explorer}tx/${res.txhash}" target="_blank" rel="noopener">Транзакция</a>`, 'success');
+  loadBalances(); setTimeout(refreshMine, 800); setTimeout(loadMyOrders, 800);
+}
+// market order on the market's own terms, walking the raw book; IOC never rests
+function marketMsg(mside, amountBase, m = market, bk = book) {
+  const levels = mside === 'buy' ? bk.asks : bk.bids;
+  let left = amountBase, worst = null;
+  for (const l of levels) { if (left <= 0) break; left -= Number(l.amount); worst = l.price; }
+  if (!worst) throw new Error('В стакане нет встречных заявок. Поставьте лимитный ордер.');
+  const d = Math.min(m.base_decimals, 12);
+  const q = clean(Math.floor(amountBase * 10 ** d) / 10 ** d, d);
+  if (!(Number(q) > 0)) throw new Error('Слишком маленькое количество');
+  return placeMsg(mside, Number(worst) * (mside === 'buy' ? 1.01 : 0.99), q, TimeInForce.IOC, m);
+}
+// close the position of a market, fully or partly, with one market order (IOC). The position is
+// counted in the coin shown (the base, or the quote when ⇄ is on) net of taker fees, and the
+// order is sized so that afterwards exactly that coin is back to zero.
+const posInfo = {}; // market id -> { pos: coin shown, net of fees, flipped }
+const fl = (x, d) => clean(Math.floor(x * 10 ** d) / 10 ** d, d);
+const cl = (x, d) => clean(Math.ceil(x * 10 ** d - 1e-6) / 10 ** d, d);
+// base to trade on one side of the book so that the quote amount reaches target
+function baseForQuote(levels, target) {
+  let got = 0, base = 0, worst = null;
+  for (const l of levels) {
+    const p = Number(l.price), a = Number(l.amount);
+    worst = p;
+    if (got + a * p >= target) { base += (target - got) / p; got = target; break; }
+    got += a * p; base += a;
+  }
+  if (!worst) throw new Error('В стакане нет встречных заявок. Поставьте лимитный ордер.');
+  if (got < target) throw new Error('В стакане не хватает заявок, чтобы закрыть позицию целиком. Закройте часть.');
+  return { base, worst };
+}
+async function closePosition(frac, id = market?.market) {
+  try {
+    const msg = await closeMsg(frac, id); if (!msg) return;
+    await submit([msg], frac === 1 ? 'Позиция закрывается одной рыночной заявкой.' : frac === 2 ? 'Позиция переворачивается.' : 'Часть позиции закрывается.');
+  } catch (e) { show(msgBox(), fmtErr(e), 'error'); }
+}
+async function closeMsg(frac, id) {
+  {
+    const P = posInfo[id], m = markets.find((x) => x.market === id);
+    if (!P || !P.pos || !m) return null;
+    const bk = id === market?.market ? book : await api(`/orderbook?market=${encodeURIComponent(id)}&depth=50`);
+    const d = Math.min(m.base_decimals, 12), amt = Math.abs(P.pos) * frac;
+    const bal = async (denom, dec) => Number(await client.balance(wallet.address, denom)) / 10 ** dec;
+    let mside, q, limit;
+    if (!P.flipped) {
+      if (P.pos > 0) { mside = 'sell'; q = fl(Math.min(amt, await bal(m.base, m.base_decimals)), d); }
+      else { mside = 'buy'; q = cl(amt / (1 - feeRate), d); } // what comes in is less the fee
+      const levels = mside === 'buy' ? bk.asks : bk.bids;
+      let left = Number(q), worst = null;
+      for (const l of levels) { if (left <= 0) break; left -= Number(l.amount); worst = Number(l.price); }
+      if (!worst) throw new Error('В стакане нет встречных заявок. Поставьте лимитный ордер.');
+      limit = worst;
+    } else if (P.pos < 0) {
+      // the shown coin is the quote and it was sold: sell base until the quote, less the fee, is back
+      mside = 'sell';
+      const r = baseForQuote(bk.bids, amt / (1 - feeRate));
+      q = cl(Math.min(r.base, await bal(m.base, m.base_decimals)), d); limit = r.worst;
+    } else {
+      // the shown coin is the quote and it was bought: spend exactly that much quote on base
+      mside = 'buy';
+      const r = baseForQuote(bk.asks, amt);
+      q = fl(r.base, d); limit = r.worst;
+    }
+    // a little room for the book moving meanwhile; a buy must still fit the balance
+    limit *= mside === 'buy' ? 1.005 : 0.995;
+    if (mside === 'buy') {
+      const qb = await bal(m.quote, m.quote_decimals);
+      if (Number(q) * limit > qb) q = fl(qb / limit, d);
+    }
+    if (!(Number(q) > 0)) throw new Error('Слишком маленькое количество');
+    return placeMsg(mside, limit, q, TimeInForce.IOC, m);
+  }
+}
+$('goBtn').onclick = placeOrder;
+
+// ---------------------------------------------------------------- wallet
+async function connect() {
+  if (!window.keplr) { alert('Установите расширение Keplr (keplr.app) и обновите страницу.'); return; }
+  const cur = { coinDenom: 'KPTR', coinMinimalDenom: 'ukptr', coinDecimals: 6 };
+  const p = 'kptr';
+  await window.keplr.experimentalSuggestChain({
+    chainId: cfg.chainId, chainName: cfg.chainName, rpc: cfg.rpc, rest: cfg.rest, bip44: { coinType: 118 },
+    bech32Config: { bech32PrefixAccAddr: p, bech32PrefixAccPub: p + 'pub', bech32PrefixValAddr: p + 'valoper', bech32PrefixValPub: p + 'valoperpub', bech32PrefixConsAddr: p + 'valcons', bech32PrefixConsPub: p + 'valconspub' },
+    currencies: [cur, ...['USDC', 'USDT', 'USDE'].map(s => ({ coinDenom: s, coinMinimalDenom: 'u' + s.toLowerCase(), coinDecimals: 6 })),
+      ...[['BTC', 8], ['ETH', 9], ['BNB', 8], ['SOL', 9], ['HYPE', 8]].map(([s, d]) => ({ coinDenom: s, coinMinimalDenom: 't' + s.toLowerCase(), coinDecimals: d }))],
+    feeCurrencies: [{ ...cur, gasPriceStep: { low: 0.0025, average: 0.005, high: 0.01 } }], stakeCurrency: cur,
+  });
+  await window.keplr.enable(cfg.chainId);
+  const key = await window.keplr.getKey(cfg.chainId);
+  wallet = {
+    address: key.bech32Address, pubKey: key.pubKey,
+    async signDirect(doc) {
+      const r = await window.keplr.signDirect(cfg.chainId, key.bech32Address, { bodyBytes: doc.bodyBytes, authInfoBytes: doc.authInfoBytes, chainId: doc.chainId, accountNumber: BigInt(doc.accountNumber) });
+      return { bodyBytes: r.signed.bodyBytes, authInfoBytes: r.signed.authInfoBytes, signature: fromB64(r.signature.signature) };
+    },
+  };
+  if (window.KaptraUI) window.KaptraUI.wallet(null, key.bech32Address); // address chip in the top bar, copies on click
+  await loadBalances(); refreshMine(); loadMyOrders(); updateHints();
+}
+async function loadBalances() {
+  if (!wallet || !market) return;
+  const [b, q] = await Promise.all([client.balance(wallet.address, market.base), client.balance(wallet.address, market.quote)]);
+  balances = { [market.base]: b, [market.quote]: q };
+  updateHints();
+}
+
+// ---------------------------------------------------------------- trading on the chart
+let myOrders = [], myStops = [], orderLines = [], drag = null, dragDone = false, lineMenu = null;
+async function loadMyOrders() {
+  if (!wallet || !market) { myOrders = []; myStops = []; drawOrderLines(); return; }
+  const [o, st] = await Promise.all([
+    api(`/orders?owner=${wallet.address}&market=${encodeURIComponent(market.market)}`).then((j) => j.orders).catch(() => []),
+    (client.stopOrders ? client.stopOrders(wallet.address) : Promise.resolve([])).catch(() => []), // [] until the network has stop orders
+  ]);
+  myOrders = o; myStops = st;
+  drawOrderLines();
+}
+// a stop order from the chain as shown: market, side, trigger and limit in display units
+function stopView(st) {
+  const m = markets.find((x) => x.base === st.base_denom && x.quote === st.quote_denom);
+  if (!m) return null;
+  const k = 10 ** (m.base_decimals - m.quote_decimals);
+  const side = st.side === 'SIDE_BUY' ? 'buy' : 'sell';
+  const trig = Number(st.trigger_price) * k, lim = Number(st.limit_price) * k;
+  const v = mineView({ market: m.market, price: trig, side });
+  const f = inv && m.market === market?.market;
+  return { st, m, v, amount: Number(st.quantity) / 10 ** m.base_decimals * v.k, limit: f ? 1 / lim : lim };
+}
+function drawOrderLines() {
+  if (!candles) return;
+  for (const l of orderLines) candles.removePriceLine(l.line);
+  orderLines = myOrders.filter((o) => o.market === market?.market).map((o) => {
+    const v = mineView(o);
+    const left = (Number(o.amount) - Number(o.filled)) * v.k;
+    return { o, line: candles.createPriceLine({
+      price: v.price, color: v.side === 'buy' ? '#25c47c' : '#ff5b6e', lineWidth: 1, lineStyle: 2, axisLabelVisible: true,
+      title: `${v.side === 'buy' ? 'Покупка' : 'Продажа'} ${fmtAmt(left)} ${v.coin}`,
+    }) };
+  });
+  for (const st of myStops) {
+    if (st.base_denom !== market?.base || st.quote_denom !== market?.quote) continue;
+    const r = stopView(st); if (!r) continue;
+    orderLines.push({ stop: r, line: candles.createPriceLine({
+      price: r.v.price, color: '#f2a20f', lineWidth: 1, lineStyle: 3, axisLabelVisible: true,
+      title: `${r.v.side === 'buy' ? 'Стоп-покупка' : 'Стоп-продажа'} ${fmtAmt(r.amount)} ${r.v.coin}`,
+    }) });
+  }
+}
+// move a stop: cancel it and place it again at the new trigger, the limit keeps its distance
+async function moveStop(r, viewPrice) {
+  try {
+    const st = r.st, mp = inv ? 1 / viewPrice : viewPrice;
+    const mside = st.side === 'SIDE_BUY' ? 'buy' : 'sell';
+    checkStop(mside, mp);
+    const ratio = Number(st.limit_price) / Number(st.trigger_price);
+    await submit([
+      OrderbookMsgs.cancelStop({ owner: wallet.address, ids: [st.id], all: false, base: '', quote: '' }),
+      stopMsg(mside, mp, st.quantity, mp * ratio, st.time_in_force === 'TIME_IN_FORCE_GTC' ? TimeInForce.GTC : TimeInForce.IOC),
+    ], 'Стоп-ордер перенесён.');
+  } catch (e) { show($('formMsg'), fmtErr(e), 'error'); drawOrderLines(); }
+}
+async function cancelStops(ids) {
+  try {
+    await submit([OrderbookMsgs.cancelStop({ owner: wallet.address, ids, all: false, base: '', quote: '' })], 'Стоп-ордер отменён, средства вернулись на счёт.');
+  } catch (e) { show($('formMsg'), fmtErr(e), 'error'); }
+}
+// move an order: cancel it and place the rest at the new price in one transaction
+async function moveOrder(o, viewPrice) {
+  try {
+    const mp = inv ? 1 / viewPrice : viewPrice;
+    const left = Number(o.amount) - Number(o.filled);
+    await submit([
+      OrderbookMsgs.cancel({ owner: wallet.address, ids: [o.id], all: false, base: '', quote: '' }),
+      placeMsg(o.side, mp, clean(left, Math.min(market.base_decimals, 12)), TimeInForce.GTC),
+    ], 'Ордер перенесён.');
+  } catch (e) { show($('formMsg'), fmtErr(e), 'error'); drawOrderLines(); }
+}
+function lineAt(y) {
+  for (const l of orderLines) {
+    const ly = candles.priceToCoordinate(l.line.options().price);
+    if (ly !== null && Math.abs(ly - y) < 6) return l;
+  }
+  return null;
+}
+function initChartTrading() {
+  const el = $('chart'), menu = $('cmenu');
+  const yOf = (e) => e.clientY - el.getBoundingClientRect().top;
+  const nowView = () => ip(market?.last_price || 0);
+  // the current price line: a drag from it is a trade with a take-profit where it is let go
+  const nearNow = (y) => { const n = nowView(); if (!n) return false; const ly = candles.priceToCoordinate(n); return ly !== null && Math.abs(ly - y) < 7; };
+  const place = (x, y) => {
+    menu.hidden = false;
+    const mh = menu.offsetHeight, mw = menu.offsetWidth;
+    menu.style.left = Math.max(0, Math.min(x + 8, el.clientWidth - mw - 4)) + 'px';
+    menu.style.top = (y + 8 + mh > el.clientHeight ? Math.max(0, y - 8 - mh) : y + 8) + 'px';
+  };
+  const grab = (e) => {
+    if (!wallet || e.target.closest('.cmenu') || (e.button !== undefined && e.button !== 0)) return;
+    const y = yOf(e);
+    const l = lineAt(y);
+    if (l) {
+      e.stopPropagation(); e.preventDefault();
+      drag = { l, y0: y, price: l.line.options().price };
+    } else if (nearNow(y) && market) {
+      e.stopPropagation(); e.preventDefault();
+      hideMenu();
+      const from = nowView();
+      drag = { g: true, y0: y, from, price: from, line: candles.createPriceLine({ price: from, color: '#f2a20f', lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: '' }) };
+    } else return;
+    chart.applyOptions({ handleScroll: false, handleScale: false }); el.classList.add('dragging');
+  };
+  for (const t of ['pointerdown', 'mousedown', 'touchstart']) el.addEventListener(t, grab, { capture: true, passive: false });
+  addEventListener('pointermove', (e) => {
+    if (!drag) { if (wallet && e.target.closest?.('#chart') && !e.target.closest('.cmenu')) { const y = yOf(e); el.style.cursor = lineAt(y) || nearNow(y) ? 'ns-resize' : ''; } return; }
+    const p = candles.coordinateToPrice(yOf(e));
+    if (!(p > 0)) return;
+    drag.price = p;
+    if (drag.g) {
+      const sd = p < drag.from ? 'sell' : 'buy', pct = (p / drag.from - 1) * 100;
+      drag.line.applyOptions({ price: p, color: sd === 'buy' ? '#25c47c' : '#ff5b6e',
+        title: `${sd === 'buy' ? 'Покупка' : 'Продажа'} → TP ${pct > 0 ? '+' : ''}${pct.toFixed(2)}%` });
+    } else drag.l.line.applyOptions({ price: p });
+  });
+  addEventListener('pointerup', (e) => {
+    if (!drag) return;
+    const d = drag; drag = null; el.classList.remove('dragging');
+    chart.applyOptions({ handleScroll: true, handleScale: true });
+    dragDone = true; setTimeout(() => { dragDone = false; }, 300);
+    const r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (d.g) {
+      if (Math.abs(y - d.y0) < 5) { candles.removePriceLine(d.line); return; }
+      tempLine = d.line;
+      gestureWindow(d.price < d.from ? 'sell' : 'buy', d.price); place(x, y);
+      return;
+    }
+    if (Math.abs(y - d.y0) > 3) { if (d.l.stop) moveStop(d.l.stop, d.price); else moveOrder(d.l.o, d.price); return; }
+    // a click on an order line: offer to cancel the order or stop
+    menu.innerHTML = `<div class="p">${esc(d.l.line.options().title)} · ${fmt(d.l.line.options().price)}</div>
+      <button class="s" data-a="cancel-line">${d.l.stop ? 'Отменить стоп-ордер' : 'Отменить ордер'}</button>
+      <div class="muted small" style="padding:0 4px">Линию можно перетащить на другую цену</div>`;
+    lineMenu = d.l; place(x, y);
+  });
+  // right button: the order window at that price
+  el.addEventListener('contextmenu', (e) => {
+    if (!market || e.target.closest('.cmenu')) return;
+    const r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (x > chart.timeScale().width()) return; // the price axis
+    const price = candles.coordinateToPrice(y);
+    if (!(price > 0)) return;
+    e.preventDefault(); hideMenu();
+    orderWindow(price); place(x, y);
+    $('twA')?.focus();
+  });
+  menu.oninput = () => twTotal();
+  menu.onclick = (e) => {
+    const b = e.target.closest('button[data-a]'); if (!b) return;
+    e.stopPropagation();
+    const act = b.dataset.a, sd = act.endsWith('buy') ? 'buy' : 'sell';
+    const val = (id) => Number(($(id)?.value || '').trim().replace(',', '.'));
+    if (act === 'close') { hideMenu(); return; }
+    if (act === 'cancel-line') { hideMenu(); const l = lineMenu; lineMenu = null; if (l?.stop) cancelStops([l.stop.st.id]); else if (l) cancel([l.o.id], false); return; }
+    if (act.startsWith('g-')) { gestureOrder(sd, val('twA'), val('twTP')); return; }
+    const a = val('twA');
+    if (!(a > 0)) { show($('twMsg'), 'Укажите количество', 'error'); $('twA').focus(); return; }
+    $('amount').value = plain(a);
+    if (act.startsWith('stop-')) { placeStop(sd, val('twP')); return; }
+    setSide(sd);
+    if (act.startsWith('m')) { setType('market'); $('amount').value = plain(a); recalc('amount'); placeOrder(); return; }
+    setType('limit'); $('price').value = plain(val('twP')); $('amount').value = plain(a); recalc('amount'); placeOrder();
+  };
+  document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !e.target.closest('#cmenu') && !drag) hideMenu(); }, true);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') hideMenu(); });
+}
+// the temporary take-profit line of a drag from the price, until the window closes
+let tempLine = null;
+function hideMenu() {
+  $('cmenu').hidden = true;
+  if (tempLine) { try { candles.removePriceLine(tempLine); } catch {} tempLine = null; }
+}
+// right click: a small order window, price where you clicked, amount from the form
+function orderWindow(price) {
+  const now = ip(market.last_price || 0), a = num('amount');
+  $('cmenu').innerHTML = `<div class="twh"><b>${esc(baseSym())}/${esc(quoteSym())}</b><button class="x" data-a="close" aria-label="Закрыть">×</button></div>
+    <div class="tw"><label><div><span>Цена</span>, ${esc(quoteSym())}</div><input id="twP" value="${plain(price)}" inputmode="decimal"></label>
+      <label><div><span>Количество</span>, ${esc(baseSym())}</div><input id="twA" value="${a > 0 ? plain(a) : ''}" inputmode="decimal" placeholder="0"></label></div>
+    <div class="muted small" id="twT"></div>
+    <div class="tw2"><button class="b" data-a="buy"><span>Купить</span> <span>лимит</span></button><button class="s" data-a="sell"><span>Продать</span> <span>лимит</span></button></div>
+    <div class="tw2"><button class="b" data-a="mbuy"><span>Купить</span> <span>по рынку</span></button><button class="s" data-a="msell"><span>Продать</span> <span>по рынку</span></button></div>
+    ${now && price < now ? '<button class="st" data-a="stop-sell"><span>Стоп-продажа</span> <span>(стоп-лосс)</span></button>' : ''}
+    ${now && price > now ? '<button class="st" data-a="stop-buy"><span>Стоп-покупка</span></button>' : ''}
+    <div id="twMsg"></div>`;
+  twTotal();
+}
+function twTotal() {
+  const a = Number(($('twA')?.value || '').replace(',', '.')), p = Number(($('twP')?.value || $('twTP')?.value || '').replace(',', '.'));
+  if ($('twT')) $('twT').textContent = a > 0 && p > 0 ? `≈ ${fmtAmt(a * p)} ${quoteSym()}` : '';
+}
+// a drag from the price line: down = sell now, up = buy now; where it was let go = take-profit
+function gestureWindow(sd, tp) {
+  const a = num('amount'), now = ip(market.last_price || 0), pct = (tp / now - 1) * 100;
+  $('cmenu').innerHTML = `<div class="twh"><b class="${sd === 'buy' ? 'up' : 'down'}">${sd === 'buy' ? 'Покупка' : 'Продажа'} <span>по рынку</span></b><button class="x" data-a="close" aria-label="Закрыть">×</button></div>
+    <div class="muted small" style="padding:0 4px"><span>Сейчас</span> ${fmt(now)} ${esc(quoteSym())} · <span>тейк-профит</span> ${pct > 0 ? '+' : ''}${pct.toFixed(2)}%</div>
+    <div class="tw"><label><div><span>Количество</span>, ${esc(baseSym())}</div><input id="twA" value="${a > 0 ? plain(a) : ''}" inputmode="decimal" placeholder="0"></label>
+      <label><div><span>Тейк-профит, цена</span></div><input id="twTP" value="${plain(tp)}" inputmode="decimal"></label></div>
+    <div class="muted small" id="twT"></div>
+    <div class="tw2"><button class="${sd === 'buy' ? 'b' : 's'}" data-a="g-${sd}"><span>Подтвердить</span></button><button data-a="close"><span>Отмена</span></button></div>
+    <div class="muted small" style="padding:0 4px">${sd === 'buy' ? 'Купит по рынку и сразу выставит продажу по цене тейк-профита.' : 'Продаст по рынку и сразу выставит обратную покупку по цене тейк-профита.'}</div>
+    <div id="twMsg"></div>`;
+  twTotal();
+  setTimeout(() => $('twA')?.focus(), 0);
+}
+// one transaction: the market order, then the take-profit limit order on the other side
+async function gestureOrder(sd, a, tp) {
+  try {
+    if (!(a > 0)) throw new Error('Укажите количество');
+    const now = ip(market.last_price || 0);
+    if (!(tp > 0)) throw new Error('Укажите цену тейк-профита');
+    if (sd === 'buy' ? tp <= now : tp >= now) throw new Error(sd === 'buy' ? 'Тейк-профит ставится выше текущей цены.' : 'Тейк-профит ставится ниже текущей цены.');
+    setSide(sd);
+    const w = walk(a);
+    if (!w.worst || w.filled < a * 0.999) throw new Error('В стакане не хватает заявок на такое количество.');
+    const avg = w.total / w.filled, worst = Number(w.worst) * (sd === 'buy' ? 1.01 : 0.99);
+    const d = Math.min(market.base_decimals, 12), opp = sd === 'buy' ? 'sell' : 'buy';
+    // in market terms: flipped, the shown coin is the quote and the sides swap
+    const mk = (s, viewPrice, viewAmt, qtyPrice) => (inv
+      ? { mside: s === 'buy' ? 'sell' : 'buy', price: 1 / viewPrice, q: fl(viewAmt * qtyPrice, d) }
+      : { mside: s, price: viewPrice, q: fl(viewAmt, d) });
+    const entry = mk(sd, worst, a, avg);
+    // the take-profit closes what came in: less the fee after a buy; after a sell, what the proceeds buy back
+    const tpAmt = sd === 'buy' ? a * (1 - feeRate) : Math.min(a, a * avg * (1 - feeRate) / tp);
+    const exit = mk(opp, tp, tpAmt, tp);
+    if (!(Number(entry.q) > 0) || !(Number(exit.q) > 0)) throw new Error('Слишком маленькое количество');
+    checkFunds(entry.mside, entry.price, Number(entry.q));
+    await submit([placeMsg(entry.mside, entry.price, entry.q, TimeInForce.IOC), placeMsg(exit.mside, exit.price, exit.q, TimeInForce.GTC)],
+      'Сделка открыта, тейк-профит выставлен.');
+    if (tempLine) { try { candles.removePriceLine(tempLine); } catch {} tempLine = null; }
+  } catch (e) { show(msgBox(), fmtErr(e), 'error'); }
+}
+
+// ---------------------------------------------------------------- my orders and trades
+let bottom = 'pos';
+$('botTabs').onclick = (e) => {
+  const b = e.target.closest('button[data-b]'); if (!b) return;
+  bottom = b.dataset.b; document.querySelectorAll('#botTabs button').forEach((x) => x.classList.toggle('on', x === b));
+  refreshMine();
+};
+// a row of my orders or trades as shown: flipped only for the market on screen while ⇄ is on
+function mineView(r) {
+  const m = markets.find((x) => x.market === r.market) || { base_symbol: r.market?.split('-')[0], quote_symbol: r.market?.split('-')[1] };
+  const f = inv && r.market === market?.market;
+  const p = Number(r.price), last = Number(m.last_price || 0);
+  return {
+    pair: f ? `${m.quote_symbol}/${m.base_symbol}` : `${m.base_symbol}/${m.quote_symbol}`,
+    coin: f ? m.quote_symbol : m.base_symbol, qcoin: f ? m.base_symbol : m.quote_symbol,
+    side: f ? (r.side === 'buy' ? 'sell' : 'buy') : r.side,
+    price: f ? 1 / p : p, now: last ? (f ? 1 / last : last) : 0,
+    k: f ? p : 1, // shown amount = base amount × k
+  };
+}
+const sideTxt = (v) => `<td class="${v.side === 'buy' ? 'up' : 'down'}"><span>${v.side === 'buy' ? 'Покупка' : 'Продажа'}</span> ${esc(v.coin)}</td>`;
+// result of a deal at the price now: a buy gains when the price rose, a sell when it fell
+const pnl = (v) => (v.now && v.price ? (v.side === 'buy' ? v.now / v.price - 1 : v.price / v.now - 1) * 100 : null);
+const pctSpan = (x) => (x === null ? '<span class="muted">—</span>' : `<span class="${x > 0 ? 'up' : x < 0 ? 'down' : ''}">${x > 0 ? '+' : ''}${x.toLocaleString(lang(), { maximumFractionDigits: 2 })}%</span>`);
+const pnlTd = (x) => `<td>${pctSpan(x)}</td>`;
+// TP (resting limit orders that close the position at a better price) and SL (stop orders that
+// close it at a worse one) per market, in the coins shown
+let lastOpen = [];
+async function tpslAll() {
+  const [o, st] = await Promise.all([
+    api(`/orders?owner=${wallet.address}`).then((j) => j.orders).catch(() => []),
+    (client.stopOrders ? client.stopOrders(wallet.address) : Promise.resolve([])).catch(() => []),
+  ]);
+  const stops = st, out = {};
+  const pos = Object.fromEntries(Object.entries(posInfo));
+  for (const x of o) {
+    const P = pos[x.market]; if (!P?.pos) continue;
+    const v = mineView(x);
+    const closing = P.pos > 0 ? v.side === 'sell' : v.side === 'buy';
+    if (!closing) continue;
+    (out[x.market] ||= { tp: [], sl: [] }).tp.push({ id: x.id, price: v.price, amount: (Number(x.amount) - Number(x.filled)) * v.k });
+  }
+  for (const st of stops) {
+    const r = stopView(st); if (!r) continue;
+    const P = pos[r.m.market]; if (!P?.pos) continue;
+    (out[r.m.market] ||= { tp: [], sl: [] }).sl.push({ id: st.id, stop: true, price: r.v.price, amount: r.amount });
+  }
+  return out;
+}
+// an order on a market from the coins shown: side, price and amount of the shown coin
+function viewOrder(x, sd, viewPrice, viewAmt) {
+  const d = Math.min(x.m.base_decimals, 12);
+  if (!x.flipped) return { mside: sd, price: viewPrice, q: fl(viewAmt, d) };
+  return { mside: sd === 'buy' ? 'sell' : 'buy', price: 1 / viewPrice, q: fl(viewAmt * viewPrice, d) };
+}
+const closeSide = (x) => (x.pos > 0 ? 'sell' : 'buy');
+async function closeLimit(x, price, amt) {
+  try {
+    if (!(price > 0) || !(amt > 0)) throw new Error('Укажите цену и количество');
+    const o = viewOrder(x, closeSide(x), price, Math.min(amt, Math.abs(x.pos)));
+    if (!(Number(o.q) > 0)) throw new Error('Слишком маленькое количество');
+    await submit([placeMsg(o.mside, o.price, o.q, TimeInForce.GTC, x.m)], 'Лимитная заявка на закрытие выставлена.');
+  } catch (e) { show(msgBox(), fmtErr(e), 'error'); }
+}
+async function setTPSL(x, tpPrice, slPrice, amt) {
+  try {
+    const msgs = [], a = Math.min(amt || Math.abs(x.pos), Math.abs(x.pos)), now = x.now;
+    if (tpPrice) {
+      if (x.pos > 0 ? tpPrice <= now : tpPrice >= now) throw new Error(x.pos > 0 ? 'Тейк-профит ставится выше текущей цены.' : 'Тейк-профит ставится ниже текущей цены.');
+      const o = viewOrder(x, closeSide(x), tpPrice, a);
+      msgs.push(placeMsg(o.mside, o.price, o.q, TimeInForce.GTC, x.m));
+    }
+    if (slPrice) {
+      const o = viewOrder(x, closeSide(x), slPrice, a);
+      checkStop(o.mside, o.price, x.m, x.flipped);
+      msgs.push(stopMsg(o.mside, o.price, toBase(o.q, x.m.base_decimals), undefined, TimeInForce.IOC, x.m));
+    }
+    if (!msgs.length) throw new Error('Укажите цену тейк-профита и/или стоп-лосса');
+    await submit(msgs, 'Тейк-профит и стоп-лосс выставлены.');
+  } catch (e) {
+    const m = /insufficient funds/i.test(e.message) ? 'Не хватает монет: на споте тейк-профит и стоп-лосс держат монеты отдельно, каждый на свой объём. Поставьте их на части позиции или только один из них.' : e.message;
+    show(msgBox(), esc(friendly(m)), 'error');
+  }
+}
+async function cancelAny(o) {
+  try {
+    await submit([o.stop ? OrderbookMsgs.cancelStop({ owner: wallet.address, ids: [o.id], all: false, base: '', quote: '' })
+      : OrderbookMsgs.cancel({ owner: wallet.address, ids: [o.id], all: false, base: '', quote: '' })], 'Отменено, средства вернулись на счёт.');
+  } catch (e) { show(msgBox(), fmtErr(e), 'error'); }
+}
+// every open position closed by market in one transaction
+async function closeAll() {
+  try {
+    const msgs = (await Promise.all(lastOpen.map((x) => closeMsg(1, x.id)))).filter(Boolean);
+    if (msgs.length) await submit(msgs, 'Все позиции закрываются одной транзакцией.');
+  } catch (e) { show(msgBox(), fmtErr(e), 'error'); }
+}
+// the position card: everything about one position and every action on it
+async function openPosition(x) {
+  const box = $('pmBox'), tp = (await tpslAll())[x.id] || { tp: [], sl: [] };
+  const money = (v) => `<span class="${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : ''}${fmtAmt(v)} ${esc(x.qcoin)}</span>`;
+  const list = (arr, name) => arr.length ? `<ul>${arr.map((o) => `<li>${name} ${fmtAmt(o.amount)} ${esc(x.coin)} <span class="muted">по</span> ${fmt(o.price)} <button class="lnk" data-pmcancel="${o.stop ? 's' : 'o'}${esc(o.id)}">Отменить</button></li>`).join('')}</ul>` : '<p class="muted small" style="margin:0">нет</p>';
+  box.innerHTML = `<h3><span>${esc(x.pair)} · <span class="${x.long ? 'up' : 'down'}">${x.long ? 'Куплено' : 'Продано'} ${fmtAmt(Math.abs(x.pos))} ${esc(x.coin)}</span></span><button class="x" data-pm="close" aria-label="Закрыть окно">×</button></h3>
+    <dl><dt>Цена входа</dt><dd>${fmt(x.avg)}</dd><dt>Сейчас</dt><dd>${fmt(x.now)}</dd>
+      <dt>Безубыток</dt><dd>${fmt(x.be)}</dd><dt>Результат</dt><dd>${money(x.un)} ${pctSpan(x.pct)}</dd>
+      <dt>Зафиксировано</dt><dd>${money(x.realized)}</dd><dt>Открыта</dt><dd>${x.opened ? new Date(x.opened).toLocaleString(lang(), { dateStyle: 'short', timeStyle: 'short' }) : '—'}</dd></dl>
+    <h4>Закрыть</h4>
+    <div class="row"><label>Количество, ${esc(x.coin)}<input id="pmQ" value="${plain(Math.abs(x.pos))}"></label>
+      <button class="act" data-pmq="0.25">25%</button><button class="act" data-pmq="0.5">50%</button><button class="act" data-pmq="0.75">75%</button><button class="act" data-pmq="1">100%</button></div>
+    <div class="row" style="margin-top:8px"><button class="act main" data-pm="market">По рынку</button>
+      <label>Цена, ${esc(x.qcoin)}<input id="pmP" value="${plain(x.now)}"></label><button class="act" data-pm="limit">Лимитом</button></div>
+    <h4>Тейк-профит и стоп-лосс</h4>
+    <div class="row"><label>Тейк-профит, цена<input id="pmTP" placeholder="${x.long ? 'выше' : 'ниже'} ${plain(x.now)}"></label><label>Стоп-лосс, цена<input id="pmSL" placeholder="${x.long ? 'ниже' : 'выше'} ${plain(x.now)}"></label><button class="act" data-pm="tpsl">Поставить</button></div>
+    <p class="small muted" style="margin:6px 0 0">Объём берётся из поля «Количество» выше. Тейк-профит — лимитная заявка в стакане, стоп-лосс — стоп-ордер в сети (сработает по рынку, не хуже 2% от уровня).</p>
+    <div style="margin-top:8px"><b class="small">Тейк-профит</b>${list(tp.tp, 'TP')}<b class="small">Стоп-лосс</b>${list(tp.sl, 'SL')}</div>
+    <h4>Перевернуть</h4>
+    <div class="row"><button class="act" data-pm="reverse">${x.long ? 'Продать' : 'Купить'} ${fmtAmt(2 * Math.abs(x.pos))} ${esc(x.coin)} по рынку</button><span class="small muted">закроет позицию и откроет такую же в другую сторону, если хватит монет</span></div>
+    <div id="pmMsg" style="margin-top:10px"></div>`;
+  box.dataset.id = x.id;
+  pmPos = x;
+  $('pmodal').hidden = false;
+}
+let pmPos = null;
+$('pmodal').addEventListener('click', async (e) => {
+  if (e.target.id === 'pmodal' || e.target.closest('[data-pm="close"]')) { $('pmodal').hidden = true; return; }
+  const x = pmPos; if (!x) return;
+  const q = e.target.closest('[data-pmq]'); if (q) { $('pmQ').value = plain(Math.abs(x.pos) * Number(q.dataset.pmq)); return; }
+  const c = e.target.closest('[data-pmcancel]');
+  if (c) { const v = c.dataset.pmcancel; await cancelAny({ stop: v[0] === 's', id: v.slice(1) }); return; }
+  const b = e.target.closest('[data-pm]'); if (!b) return;
+  const amt = Number($('pmQ').value.replace(',', '.'));
+  if (b.dataset.pm === 'market') { const f = amt / Math.abs(x.pos); await closePosition(f > 0.9999 ? 1 : f, x.id); }
+  else if (b.dataset.pm === 'limit') await closeLimit(x, Number($('pmP').value.replace(',', '.')), amt);
+  else if (b.dataset.pm === 'tpsl') await setTPSL(x, Number($('pmTP').value.replace(',', '.')) || 0, Number($('pmSL').value.replace(',', '.')) || 0, amt);
+  else if (b.dataset.pm === 'reverse') await closePosition(2, x.id);
+});
+addEventListener('keydown', (e) => { if (e.key === 'Escape') $('pmodal').hidden = true; });
+
+// Positions from my trades, per market, in the coin shown (the quote when ⇄ is on), net of the
+// taker fee, average-cost method: bought minus sold in any order. When it comes back to zero the
+// position is closed (with its fixed result); a deal that goes past zero opens a new one.
+function positions(rows) {
+  const open = [], closed = [];
+  const ids = [...new Set(rows.map((r) => r.t.market))].sort((a, b) => (b === market?.market) - (a === market?.market));
+  for (const id of ids) {
+    const here = rows.filter((r) => r.t.market === id).reverse(); // oldest first
+    const v0 = here[0].v, flipped = v0.k !== 1;
+    let pos = 0, avg = 0, big = 0, cyc = null;
+    const startCycle = (sgn, t) => { cyc = { long: sgn > 0, opened: t, size: 0, realized: 0, cost: 0, exitQ: 0, exitV: 0, entryQ: 0, entryV: 0 }; };
+    for (const { t, v } of here) {
+      const sgn = v.side === 'buy' ? 1 : -1;
+      const f = t.taker === wallet.address ? feeRate : 0;
+      let q = Number(flipped ? t.total : t.amount);
+      if (sgn > 0) q *= 1 - f; // what came in, less the fee
+      const p = v.price, time = new Date(t.time).getTime();
+      big = Math.max(big, q);
+      const eps = big * 1e-6;
+      if (pos === 0 || Math.sign(pos) === sgn) {
+        if (pos === 0) startCycle(sgn, time);
+        avg = (Math.abs(pos) * avg + q * p) / (Math.abs(pos) + q); pos += sgn * q;
+        cyc.entryQ += q; cyc.entryV += q * p; cyc.size = Math.max(cyc.size, Math.abs(pos));
+        continue;
+      }
+      const close = Math.min(q, Math.abs(pos));
+      cyc.realized += close * (p - avg) * Math.sign(pos); cyc.cost += close * avg;
+      cyc.exitQ += close; cyc.exitV += close * p;
+      pos += sgn * close; q -= close;
+      if (Math.abs(pos) <= eps) {
+        pos = 0; avg = 0;
+        closed.push({ ...cyc, id, pair: v0.pair, coin: v0.coin, qcoin: v0.qcoin, closed: time,
+          entry: cyc.entryV / cyc.entryQ, exit: cyc.exitV / cyc.exitQ, pct: cyc.cost ? cyc.realized / cyc.cost * 100 : null });
+      }
+      if (q > eps) {
+        startCycle(sgn, time); pos = sgn * q; avg = p;
+        cyc.entryQ = q; cyc.entryV = q * p; cyc.size = q;
+      }
+    }
+    posInfo[id] = { pos, flipped };
+    if (pos !== 0) {
+      const now = v0.now;
+      const m = markets.find((x) => x.market === id) || {};
+      open.push({ id, m, flipped, pair: v0.pair, coin: v0.coin, qcoin: v0.qcoin, long: pos > 0, pos, avg, now,
+        be: pos > 0 ? avg / (1 - feeRate) : avg * (1 - feeRate), realized: cyc.realized,
+        un: now ? pos * (now - avg) : 0, pct: now && avg ? (now / avg - 1) * 100 * Math.sign(pos) : null, opened: cyc.opened });
+    }
+  }
+  closed.sort((a, b) => b.closed - a.closed);
+  return { open, closed };
+}
+async function refreshMine() {
+  const body = $('bottomBody');
+  if (!wallet) { body.innerHTML = '<p class="muted">Подключите Keplr, чтобы видеть свои ордера.</p>'; return; }
+  try {
+    if (bottom === 'open') {
+      const [j, stops] = await Promise.all([api(`/orders?owner=${wallet.address}`), (client.stopOrders ? client.stopOrders(wallet.address) : Promise.resolve([])).catch(() => [])]);
+      $('cancelAll').hidden = !j.orders.some((o) => o.market === market?.market);
+      const sv = stops.map(stopView).filter(Boolean);
+      const stopTable = sv.length ? `<p class="small" style="margin:12px 0 6px"><b>Стоп-ордера</b> <span class="muted">ждут, пока цена дойдёт до уровня; средства уже отложены</span></p><table class="orders"><thead><tr><th>Рынок</th><th>Сторона</th><th>Сработает при цене</th><th>Исполнить не хуже</th><th>Количество</th><th>К цене сейчас</th><th></th></tr></thead><tbody>${
+        sv.map((r) => `<tr><td>${esc(r.v.pair)}</td><td class="${r.v.side === 'buy' ? 'up' : 'down'}"><span>${r.v.side === 'buy' ? 'Стоп-покупка' : 'Стоп-продажа'}</span> ${esc(r.v.coin)}</td><td>${fmt(r.v.price)} <span class="muted">${esc(r.v.qcoin)}</span></td><td>${fmt(r.limit)}</td><td>${fmtAmt(r.amount)}</td>${pnlTd(r.v.now ? (r.v.price / r.v.now - 1) * 100 : null)}<td><button data-cstop="${esc(r.st.id)}">Отменить</button></td></tr>`).join('')
+      }</tbody></table>` : '';
+      body.innerHTML = j.orders.length ? `<table class="orders"><thead><tr><th>Рынок</th><th>Сторона</th><th>Цена</th><th>Количество</th><th>Исполнено</th><th>К цене сейчас</th><th>Создан</th><th></th></tr></thead><tbody>${
+        j.orders.map((o) => {
+          const v = mineView(o);
+          // how far the order is from the market: a buy below the price is negative
+          const gap = v.now ? (v.price / v.now - 1) * 100 : null;
+          return `<tr><td>${esc(v.pair)}</td>${sideTxt(v)}<td>${fmt(v.price)} <span class="muted">${esc(v.qcoin)}</span></td><td>${fmtAmt(o.amount * v.k)}</td><td>${fmtAmt(o.filled * v.k)}</td>${pnlTd(gap)}
+          <td class="muted">${new Date(o.created_time * 1000).toLocaleString(lang(), { dateStyle: 'short', timeStyle: 'short' })}</td><td><button data-cancel="${esc(o.id)}">Отменить</button></td></tr>`;
+        }).join('')
+      }</tbody></table>${stopTable}` : (stopTable || '<p class="muted">Открытых ордеров нет.</p>');
+    } else {
+      $('cancelAll').hidden = true;
+      const j = await api(`/trades?owner=${wallet.address}&limit=200`);
+      const rows = j.trades.map((t) => {
+        const mine = t.taker === wallet.address ? t.side : (t.side === 'buy' ? 'sell' : 'buy');
+        return { t, v: mineView({ ...t, side: mine }) };
+      });
+      const { open, closed } = positions(rows);
+      lastOpen = open;
+      const tabBtn = document.querySelector('#botTabs button[data-b="pos"]');
+      if (tabBtn) tabBtn.innerHTML = `<span>Позиции</span>${open.length ? ` (${open.length})` : ''}`;
+      const when = (ms) => new Date(ms).toLocaleString(lang(), { dateStyle: 'short', timeStyle: 'short' });
+      const money = (x, c) => `<span class="${x > 0 ? 'up' : x < 0 ? 'down' : ''}">${x > 0 ? '+' : ''}${fmtAmt(x)} ${esc(c)}</span>`;
+      const posSide = (x, c) => `<td class="${x.long ? 'up' : 'down'}"><span>${x.long ? 'Куплено' : 'Продано'}</span> ${esc(c)}</td>`;
+      if (bottom === 'pos') {
+        const tp = await tpslAll();
+        body.innerHTML = open.length ? `<div class="bhead"><button class="lnk" data-closeall="1">Закрыть все позиции по рынку</button></div><table class="orders"><thead><tr><th>Рынок</th><th>Размер</th><th>Цена входа</th><th>Безубыток</th><th>Сейчас</th><th>Результат</th><th>Закрыть</th><th>TP / SL</th></tr></thead><tbody>${
+          open.map((x, i) => {
+            const t = tp[x.id] || { tp: [], sl: [] };
+            const tps = t.tp.map((o) => fmt(o.price)).join(', ') || '—', sls = t.sl.map((o) => fmt(o.price)).join(', ') || '—';
+            return `<tr class="prow" data-pos="${i}"><td>${esc(x.pair)}</td><td class="${x.long ? 'up' : 'down'}">${x.long ? '' : '−'}${fmtAmt(Math.abs(x.pos))} ${esc(x.coin)}</td><td>${fmt(x.avg)}</td><td>${fmt(x.be)}</td><td>${fmt(x.now)}</td>
+            <td>${money(x.un, x.qcoin)}<br>${pctSpan(x.pct)}</td>
+            <td><span class="closebtns"><button data-close="1" data-m="${esc(x.id)}">По рынку</button><button data-lclose="${i}">Лимитом</button><input id="lp${i}" value="${plain(x.now)}" title="Цена"><input id="lq${i}" value="${plain(Math.abs(x.pos))}" title="Количество"></span></td>
+            <td><span class="muted">TP</span> ${tps} <span class="muted">/ SL</span> ${sls} <button class="lnk" data-pos="${i}">Изменить</button></td></tr>`;
+          }).join('')
+        }</tbody></table><p class="muted small">Нажмите на позицию, чтобы открыть её карточку: закрыть часть или всё, по рынку или лимитом, поставить тейк-профит и стоп-лосс, перевернуть. Позиция: куплено минус продано на этом рынке, после комиссии.</p>`
+          : '<p class="muted">Открытых позиций нет.</p>';
+      } else if (bottom === 'closed') {
+        body.innerHTML = closed.length ? `<table class="orders"><thead><tr><th>Рынок</th><th>Позиция</th><th>Объём</th><th>Вход</th><th>Выход</th><th>Результат</th><th>Открыта</th><th>Закрыта</th></tr></thead><tbody>${
+          closed.map((x) => `<tr><td>${esc(x.pair)}</td>${posSide(x, x.coin)}<td>${fmtAmt(x.size)} ${esc(x.coin)}</td><td>${fmt(x.entry)}</td><td>${fmt(x.exit)}</td>
+            <td>${pctSpan(x.pct)} ${money(x.realized, x.qcoin)}</td><td class="muted">${when(x.opened)}</td><td class="muted">${when(x.closed)}</td></tr>`).join('')
+        }</tbody></table>` : '<p class="muted">Закрытых позиций пока нет.</p>';
+      } else {
+        body.innerHTML = rows.length ? `<table class="orders"><thead><tr><th>Время</th><th>Рынок</th><th>Сторона</th><th>Цена</th><th>Количество</th><th>Итого</th><th>К цене сейчас</th><th>Роль</th></tr></thead><tbody>${
+          rows.map(({ t, v }) => `<tr class="prow" data-trade-m="${esc(t.market)}"><td class="muted">${new Date(t.time).toLocaleString(lang(), { dateStyle: 'short', timeStyle: 'medium' })}</td><td>${esc(v.pair)}</td>${sideTxt(v)}
+              <td>${fmt(v.price)}</td><td>${fmtAmt(t.amount * v.k)} ${esc(v.coin)}</td><td>${fmtAmt(v.k === 1 ? t.total : t.amount)} ${esc(v.qcoin)}</td>${pnlTd(pnl(v))}<td class="muted">${t.taker === wallet.address ? 'тейкер' : 'мейкер'}</td></tr>`).join('')
+        }</tbody></table>` : '<p class="muted">Сделок пока нет.</p>';
+      }
+    }
+  } catch (e) { body.innerHTML = `<p class="muted">${fmtErr(e)}</p>`; }
+}
+async function cancel(ids, all) {
+  try {
+    show($('formMsg'), 'Подтвердите транзакцию в Keplr…');
+    await sendTx(client, chain, wallet, [OrderbookMsgs.cancel({ owner: wallet.address, ids, all, base: all ? market.base : '', quote: all ? market.quote : '' })]);
+    show($('formMsg'), 'Ордер отменён, средства вернулись на счёт.', 'success');
+    loadBalances(); refreshMine(); loadMyOrders();
+  } catch (e) { show($('formMsg'), fmtErr(e), 'error'); }
+}
+$('bottomBody').onclick = (e) => {
+  const b = e.target.closest('button[data-cancel]'); if (b) cancel([b.dataset.cancel], false);
+  const c = e.target.closest('button[data-close]'); if (c) closePosition(Number(c.dataset.close), c.dataset.m);
+  const cs = e.target.closest('button[data-cstop]'); if (cs) cancelStops([cs.dataset.cstop]);
+  if (e.target.closest('[data-closeall]')) { closeAll(); return; }
+  const lc = e.target.closest('button[data-lclose]');
+  if (lc) { const i = lc.dataset.lclose; closeLimit(lastOpen[i], Number($('lp' + i).value.replace(',', '.')), Number($('lq' + i).value.replace(',', '.'))); return; }
+  if (b || c || cs || e.target.closest('input')) return;
+  const pr = e.target.closest('[data-pos]');
+  if (pr && lastOpen[pr.dataset.pos]) { openPosition(lastOpen[pr.dataset.pos]); return; }
+  const tr = e.target.closest('[data-trade-m]');
+  if (tr) {
+    const x = lastOpen.find((p) => p.id === tr.dataset.tradeM);
+    if (x) openPosition(x); else show($('formMsg'), 'Позиция по этому рынку закрыта: смотрите «Закрытые позиции».');
+  }
+};
+$('cancelAll').onclick = () => cancel([], true);
+
+// ---------------------------------------------------------------- start
+async function start() {
+  renderIntervals(); setSide('buy'); setType('limit');
+  if (!window.LightweightCharts) await new Promise((r) => addEventListener('load', r, { once: true }));
+  initChart(); initChartTrading();
+  client.get('/kaptra/orderbook/v1/params').then((j) => {
+    feeRate = Number(j.params.taker_fee);
+    $('feeTxt').textContent = (feeRate * 100).toLocaleString(lang(), { maximumFractionDigits: 3 }) + '%';
+  }).catch(() => {});
+  connectWS(); setLive(false);
+  try {
+    const j = await api('/markets'); markets = j.markets;
+    await selectMarket(qs.get('market') || markets.find((m) => m.market === 'KPTR-USDC')?.market || markets[0]?.market);
+  } catch (e) {
+    $('pairName').textContent = '—';
+    show($('formMsg'), fmtErr(e), 'error');
+  }
+  // the other markets' prices and my balances, which can also change from outside (a transfer, a stop order);
+  // nothing while the tab is hidden, and everything at once when it comes back
+  const slow = () => { api('/markets').then((j) => { markets = j.markets; }).catch(() => {}); if (wallet) { loadBalances().catch(() => {}); refreshMine(); loadMyOrders(); } };
+  setInterval(() => { if (!document.hidden) slow(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) slow(); });
+}
+start();
+</script>
+</body>
+</html>

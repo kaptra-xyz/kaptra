@@ -1,0 +1,143 @@
+syntax = "proto3";
+package kaptra.tokenfactory.v1;
+
+import "amino/amino.proto";
+import "cosmos/base/v1beta1/coin.proto";
+import "cosmos/msg/v1/msg.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "kaptra/tokenfactory/v1/tokenfactory.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/tokenfactory/types";
+
+// Msg defines the tokenfactory Msg service.
+service Msg {
+  option (cosmos.msg.v1.service) = true;
+
+  // CreateDenom creates a new token factory/{sender}/{subdenom}, charges the
+  // creation fee and mints the initial supply to the sender.
+  rpc CreateDenom(MsgCreateDenom) returns (MsgCreateDenomResponse);
+  // Mint creates new units of a token. Admin only, while minting is enabled
+  // and within the max supply.
+  rpc Mint(MsgMint) returns (MsgMintResponse);
+  // Burn destroys tokens from the sender's own balance. Any holder may burn.
+  rpc Burn(MsgBurn) returns (MsgBurnResponse);
+  // SetMetadata changes the name, symbol, description and URI. Decimals can
+  // never change. Admin only.
+  rpc SetMetadata(MsgSetMetadata) returns (MsgSetMetadataResponse);
+  // ChangeAdmin hands the admin role to another address. An empty new_admin
+  // renounces the role forever.
+  rpc ChangeAdmin(MsgChangeAdmin) returns (MsgChangeAdminResponse);
+  // DisableMinting freezes the supply forever. Admin only, irreversible.
+  rpc DisableMinting(MsgDisableMinting) returns (MsgDisableMintingResponse);
+  // UpdateParams updates the module parameters. Only governance may call it.
+  rpc UpdateParams(MsgUpdateParams) returns (MsgUpdateParamsResponse);
+}
+
+message MsgCreateDenom {
+  option (cosmos.msg.v1.signer) = "sender";
+  option (amino.name) = "kaptra/tokenfactory/MsgCreateDenom";
+
+  string sender = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // subdenom: 3-44 characters, letters, digits and dots.
+  string subdenom = 2;
+  string name = 3;
+  // symbol (ticker): 2-12 upper-case letters or digits, unique on the chain.
+  string symbol = 4;
+  string description = 5;
+  // uri points to a logo or a project page.
+  string uri = 6;
+  // decimals of the display unit, 0-18. Can not be changed later.
+  uint32 decimals = 7;
+  // initial_supply in base units is minted to the sender.
+  string initial_supply = 8 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // max_supply in base units, zero for no cap.
+  string max_supply = 9 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // fixed_supply freezes the supply right after the initial mint.
+  bool fixed_supply = 10;
+  // fee_denom picks the currency of the creation fee: one of the usd_denoms
+  // of the params, or "ukptr". Empty means KPTR, as before v9-usd-fee.
+  string fee_denom = 11;
+}
+
+message MsgCreateDenomResponse {
+  string new_token_denom = 1;
+}
+
+message MsgMint {
+  option (cosmos.msg.v1.signer) = "sender";
+  option (amino.name) = "kaptra/tokenfactory/MsgMint";
+
+  string sender = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  cosmos.base.v1beta1.Coin amount = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // mint_to_address defaults to the sender.
+  string mint_to_address = 3;
+}
+
+message MsgMintResponse {}
+
+message MsgBurn {
+  option (cosmos.msg.v1.signer) = "sender";
+  option (amino.name) = "kaptra/tokenfactory/MsgBurn";
+
+  string sender = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  cosmos.base.v1beta1.Coin amount = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message MsgBurnResponse {}
+
+message MsgSetMetadata {
+  option (cosmos.msg.v1.signer) = "sender";
+  option (amino.name) = "kaptra/tokenfactory/MsgSetMetadata";
+
+  string sender = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string denom = 2;
+  string name = 3;
+  string symbol = 4;
+  string description = 5;
+  string uri = 6;
+}
+
+message MsgSetMetadataResponse {}
+
+message MsgChangeAdmin {
+  option (cosmos.msg.v1.signer) = "sender";
+  option (amino.name) = "kaptra/tokenfactory/MsgChangeAdmin";
+
+  string sender = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string denom = 2;
+  // new_admin, or empty to renounce the role forever.
+  string new_admin = 3;
+}
+
+message MsgChangeAdminResponse {}
+
+message MsgDisableMinting {
+  option (cosmos.msg.v1.signer) = "sender";
+  option (amino.name) = "kaptra/tokenfactory/MsgDisableMinting";
+
+  string sender = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string denom = 2;
+}
+
+message MsgDisableMintingResponse {}
+
+message MsgUpdateParams {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "kaptra/tokenfactory/MsgUpdateParams";
+
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  Params params = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message MsgUpdateParamsResponse {}

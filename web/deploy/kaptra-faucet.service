@@ -1,0 +1,22 @@
+[Unit]
+Description=Kaptra testnet faucet
+After=network-online.target kaptrad@0.service
+
+[Service]
+User=kaptra
+Environment=FAUCET_HOME=/var/lib/kaptra/node0
+Environment=FAUCET_KEY=faucet
+Environment=FAUCET_KEYRING=test
+Environment=FAUCET_CHAIN_ID=kaptra-testnet-1
+Environment=FAUCET_NODE=tcp://127.0.0.1:26657
+Environment=FAUCET_AMOUNT=110000000
+Environment=FAUCET_EXTRA=100000000uusdc,100000000uusdt,100000000uusde,1000000tbtc,100000000teth,10000000tbnb,1000000000tsol,100000000thype
+Environment=FAUCET_DB=/var/lib/kaptra/faucet.sqlite
+Environment=FAUCET_BIN=/usr/local/bin/kaptrad
+ExecStart=/usr/bin/python3 /opt/kaptra/web/faucet/faucet.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

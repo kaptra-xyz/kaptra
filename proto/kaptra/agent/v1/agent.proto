@@ -1,0 +1,54 @@
+syntax = "proto3";
+package kaptra.agent.v1;
+
+import "amino/amino.proto";
+import "cosmos/base/v1beta1/coin.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/agent/types";
+
+// Grant lets an AI agent's key spend from the owner's account within limits.
+// It is the agent's on-chain "passport": who owns it and what it may do.
+message Grant {
+  // owner is the account whose funds the agent spends.
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // agent is the key the agent signs with.
+  string agent = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // per_payment_limit caps one payment. Empty = no per-payment cap.
+  // When set, denoms that are not listed can not be paid at all.
+  repeated cosmos.base.v1beta1.Coin per_payment_limit = 3 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true,
+    (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins"
+  ];
+  // daily_limit caps the sum of payments per UTC day (by block time).
+  // Required: only listed denoms can be paid.
+  repeated cosmos.base.v1beta1.Coin daily_limit = 4 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true,
+    (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins"
+  ];
+  // allowed_recipients restricts who may be paid. Empty = anyone.
+  repeated string allowed_recipients = 5 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // expires_at is a unix time in seconds after which the grant is void. 0 = never.
+  int64 expires_at = 6;
+  // label is a free-form name, e.g. "research-agent".
+  string label = 7;
+}
+
+// DailyUsage tracks what an agent spent on a given day.
+message DailyUsage {
+  // day is the number of days since the unix epoch (UTC).
+  int64 day = 1;
+  repeated cosmos.base.v1beta1.Coin spent = 2 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true,
+    (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins"
+  ];
+}
+
+// GenesisState defines the agent module's genesis state.
+message GenesisState {
+  repeated Grant grants = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}

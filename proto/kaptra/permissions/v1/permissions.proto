@@ -1,0 +1,32 @@
+syntax = "proto3";
+package kaptra.permissions.v1;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/permissions/types";
+
+// Params defines the parameters of the permissions module.
+message Params {
+  option (amino.name) = "kaptra/x/permissions/Params";
+
+  // admin is an optional address (e.g. a licensing council multisig) that may
+  // manage the validator allowlist in addition to on-chain governance.
+  // Empty means only governance can change the allowlist.
+  string admin = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// AllowedValidator is an entry of the validator allowlist.
+message AllowedValidator {
+  // address is the operator account address (kptr1...) allowed to run a validator.
+  string address = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // note is free-form public information: legal entity, license id, etc.
+  string note = 2;
+}
+
+// GenesisState defines the permissions module's genesis state.
+message GenesisState {
+  Params params = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  repeated AllowedValidator allowed_validators = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}

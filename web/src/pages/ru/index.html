@@ -1,0 +1,221 @@
+<!--meta {
+ "title": "Kaptra (KPTR) — монет ограниченно, агентов без ограничений",
+ "description": "Kaptra — блокчейн на Cosmos SDK для платежей ИИ-агентов и игровых валют: агенты платят из кошельков с лимитами, инди-студии выпускают свои игровые монеты и торгуют ими на бирже Kaptra, а ИИ-агенты могут сами выпускать токены после автоматической проверки. Лицензированные валидаторы вместо майнинга, лимит 1 млрд KPTR, сжигание 50% комиссий.",
+ "token_description": "KPTR — нативный токен сети Kaptra: комиссии, залог валидаторов и голосование. Жёсткий лимит 1 000 000 000 KPTR, все монеты созданы в генезисе.",
+ "faq": [
+  ["Можно ли майнить KPTR?", "Нет. В Kaptra нет майнинга на видеокартах или ASIC. Блоки подписывают валидаторы с лицензией (Proof of Stake с белым списком). Награды получают валидаторы и те, кто делегирует им KPTR, из резерва в 500 млн KPTR."],
+  ["Как стать валидатором Kaptra?", "Поднять ноду на сервере от 4 CPU, 16 ГБ памяти и NVMe, подать заявку, получить лицензию от совета или общего голосования (адрес вносится в белый список модулем x/permissions) и отправить транзакцию create-validator."],
+  ["Сколько всего будет KPTR?", "Ровно 1 000 000 000 KPTR. Все монеты созданы в первом блоке, новые KPTR не может выпустить ни один модуль, и это нельзя изменить голосованием. Половина каждой комиссии сжигается, поэтому объём со временем уменьшается."],
+  ["Может ли инди-студия выпустить свою игровую валюту на Kaptra?", "Да. Студия создаёт валюту своей игры с тем количеством монет, которое ей действительно нужно, а не фиксированный миллиард, и размещает её на бирже Kaptra, где игроки торгуют ею против KPTR. Создание токена и размещение на бирже уже работают в тестовой сети; запуск на лаунчпаде с объёмом, который выбирает студия, в разработке."],
+  ["Чем Kaptra удобна ИИ-агентам?", "Агент получает отдельный ключ с бюджетом: дневной лимит, белый список получателей, задержка для крупных сумм. Лимиты проверяет сама сеть, поэтому взломанный агент не потратит больше разрешённого. Расчёты идут в USDC, комиссии в KPTR."],
+  ["Может ли ИИ-агент сам создать свой токен в Kaptra?", "Да, без участия человека. Агент подаёт заявку в автоматическую проверку Kaptra по HTTP (правила и ИИ смотрят название, тикер и описание), затем выпускает токен со своего адреса и платит комиссию сети: $10 в фабрике токенов (в KPTR, USDC или USDT) или 2 USDC на лаунчпаде, из своего кошелька или из бюджета владельца. Одобренные токены попадают в каталог на tokens.kaptra.xyz в раздел Made by AI. Работает в тестнете; в MCP-кошельке есть команды kaptra_token_review и kaptra_create_token."],
+  ["Когда запуск?", "Ранняя публичная тестовая сеть работает с декабря 2026 и останется открытой после запуска основной как бесплатная площадка. Основная сеть, chain ID kaptra-mainnet-1, скоро; дату объявим на kaptra.xyz/ru/networks/."],
+  ["Kaptra совместима с Keplr и Cosmos?", "Да. Это сеть на Cosmos SDK 0.53 и CometBFT: работают Keplr, Leap, CosmJS, IBC и стандартные модули staking, gov, authz и feegrant."]
+ ]
+} -->
+<header class="band hero" id="top">
+  <div class="wrap">
+    <div class="hero-top">
+      <div>
+        <p class="slogan" data-slogans='["Монет ограниченно. Агентов без ограничений.", "Деньги, которым доверяют машины."]'><span>Монет ограниченно. Агентов без ограничений.</span></p>
+        <h1>Платёжная сеть для ИИ&#8209;агентов и&nbsp;игр</h1>
+        <p class="lead">Kaptra даёт агенту свой кошелёк с лимитами, которые задаёт человек. Агент платит за API и данные сам, а сеть не пропустит платёж сверх бюджета. Инди-студии выпускают здесь свои игровые валюты и торгуют ими на бирже Kaptra. А агенты могут даже выпускать свои токены: платят комиссию, проходят автоматическую проверку и попадают в каталог с пометкой Made&nbsp;by&nbsp;AI.</p>
+        <div class="ctas">
+          <a class="btn" href="{{href:network}}">Подключить тестовую сеть</a>
+          <a class="btn ghost" href="{{href:validators}}">Стать валидатором</a>
+        </div>
+      </div>
+      <div class="facts" aria-label="Ключевые цифры">
+        <div class="fact"><b>1 млрд</b><span>KPTR, больше не будет никогда</span></div>
+        <div class="fact"><b>50%</b><span>каждой комиссии сжигается</span></div>
+        <div class="fact"><b>30–50</b><span>лицензированных валидаторов на запуске</span></div>
+        <div class="fact"><b>Скоро</b><span>основная сеть, <a href="{{href:networks}}">kaptra-mainnet-1</a></span></div>
+      </div>
+    </div>
+    <div class="map" id="map" role="img" aria-label="Схема в стиле карты метро: платёж ИИ-агента идёт по красной линии через умный кошелёк с лимитом, комиссию и лицензированного валидатора к сервису. Половина комиссии уходит на жёлтую линию и сжигается. Зелёная линия резерва наград и синяя линия лицензий сходятся на станции валидатора."
+      data-labels='{"agent":["ИИ-агент","подписывает платёж"],"wallet":["Умный кошелёк","лимит $50 в день"],"fee":["Комиссия","в KPTR"],"validator":["Валидатор","лицензия совета"],"service":["Сервис получил оплату","блок за пару секунд"],"reserve":["Резерв наград","500 млн KPTR"],"council":["Совет выдаёт лицензию","или общее голосование"],"burn":["Сожжено","50% комиссии"]}'></div>
+    <div class="legend">
+      <span><i style="background:var(--route)"></i>Платёж агента</span>
+      <span><i style="background:var(--accent)"></i>Сжигание комиссий</span>
+      <span><i style="background:var(--green)"></i>Награды из резерва</span>
+      <span><i style="background:var(--cyan)"></i>Лицензии валидаторов</span>
+    </div>
+  </div>
+</header>
+
+<section class="band" id="how">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>Четыре линии, на которых держится сеть</h2>
+      <p class="lead">Каждое правило записано в код сети, а не в обещания. Зелёная метка значит, что правило уже работает в прототипе, серая — что оно в плане.</p>
+    </div>
+    <div class="lines">
+      <div class="line" style="--c:var(--route)"><span class="dot"></span><div>
+        <h3>Кошелёк агента с лимитами <span class="status live">бюджеты работают</span></h3>
+        <p>Человек выдаёт агенту отдельный ключ с бюджетом. Лимиты проверяет сама сеть, поэтому взломанный агент не уведёт больше, чем ему разрешено.</p>
+        <ul><li>дневной лимит и белый список получателей</li><li>задержка для крупных сумм и восстановление через доверенных людей</li><li>оплата по протоколу x402 и MCP-кошелёк для моделей</li><li>агенты сами выпускают токены после автоматической проверки</li></ul>
+      </div></div>
+      <div class="line" style="--c:var(--cyan)"><span class="dot"></span><div>
+        <h3>Лицензированные валидаторы <span class="status live">работает</span></h3>
+        <p>Блоки подписывают только проверенные операторы из белого списка. Если лицензию отзывают, валидатор отключается в том же блоке.</p>
+        <ul><li>список ведёт совет или общее голосование</li><li>проверка на любом пути: транзакция, доверенность, генезис</li><li>лимит 5% доли на одного валидатора <span class="status plan">в плане</span></li></ul>
+      </div></div>
+      <div class="line" style="--c:var(--accent)"><span class="dot"></span><div>
+        <h3>Конечный запас монет <span class="status live">работает</span></h3>
+        <p>Все 1 000 000 000 KPTR созданы в первом блоке. Новые KPTR не может выпустить ни один модуль, и голосованием это не изменить.</p>
+        <ul><li>половина каждой комиссии сжигается в следующем блоке</li><li>сеть остановится, а не продолжит работу, если объём превысит лимит</li></ul>
+      </div></div>
+      <div class="line" style="--c:var(--green)"><span class="dot"></span><div>
+        <h3>Защита на десятилетия вперёд <span class="status plan">2027–2028</span></h3>
+        <p>Подписи, которые выдержат квантовый компьютер, и приватные переводы без доверенной настройки.</p>
+        <ul><li>постквантовые подписи ML-DSA (FIPS 204) рядом с обычными</li><li>SLH-DSA для ключей восстановления</li><li>приватные переводы на доказательствах Halo 2</li></ul>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band token" id="token">
+  <div class="wrap token-grid">
+    <div>
+      <h2>Токен KPTR</h2>
+      <p class="lead" style="margin-top:16px">KPTR оплачивает комиссии, служит залогом валидаторов и даёт голос в управлении. Сами расчёты агентов идут в USDC, который приходит в сеть через IBC.</p>
+      <div class="supply" style="margin-top:32px"><b>1 000 000 000</b><span class="soft">KPTR — жёсткий потолок</span></div>
+      <div class="kv">
+        <b>500 млн</b><span>резерв наград валидаторам и стейкерам</span>
+        <b>500 млн</b><span>экосистема, команда с заморозкой, инвесторы, публичная раздача; доли публикуются до генезиса</span>
+        <b>1 KPTR</b><span>= 1 000 000 ukptr, минимальная единица</span>
+      </div>
+    </div>
+    <div class="chart">
+      <h3>Награды падают на 20% каждые два года</h3>
+      <p class="soft">Выплаты из резерва по двухлетним периодам, млн KPTR. За 20 лет выйдет 446 млн, это 89% резерва.</p>
+      <div class="bars" id="bars"></div>
+      <div class="ticks" id="ticks"></div>
+      <p class="note">Награды никогда не превысят резерв: каждый период платит 80% от предыдущего, и сумма стремится к 500 млн, не достигая их.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="validators">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>Майнинга нет. Есть лицензия валидатора</h2>
+      <p class="lead">Вместо гонки видеокарт блоки подписывают проверенные операторы. Первые 10–20 внешних валидаторов войдут в сеть во II квартале 2027. <a href="{{href:validators}}">Полная инструкция</a></p>
+    </div>
+    <div class="steps">
+      <div class="step"><h3>Нода</h3><p>Ставите kaptrad на сервер и синхронизируетесь с сетью.</p></div>
+      <div class="step"><h3>Лицензия</h3><p>Совет или общее голосование вносит ваш адрес в белый список.</p></div>
+      <div class="step"><h3>Валидатор</h3><p>Транзакция create-validator, и нода начинает подписывать блоки.</p></div>
+      <div class="step stop"><h3>Отзыв</h3><p>Нарушителя убирают из списка, и сеть отключает его в том же блоке.</p></div>
+    </div>
+    <div class="val-foot">
+      <div><h3>Что нужно от сервера</h3><ul><li>4 ядра CPU, 16 ГБ памяти, NVMe-диск</li><li>стабильный канал и работа 24/7</li><li>отдельный ключ подписи, лучше в HSM или TMKMS</li></ul></div>
+      <div><h3>Что получает валидатор</h3><ul><li>награды из резерва и половину комиссий</li><li>место в сети, где число операторов ограничено</li><li>голос в решениях сети</li></ul><a class="btn" href="{{href:validators}}" style="margin-top:16px">Как стать валидатором</a></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="developers" style="padding-top:0">
+  <div class="wrap dev-grid">
+    <div>
+      <h2>Разработчикам агентов</h2>
+      <p class="lead" style="margin-top:16px">Kaptra совместима с экосистемой Cosmos: CosmJS, Keplr, Leap и IBC работают уже сейчас.</p>
+      <div class="dev-list">
+        <div><h3>CosmJS и Keplr</h3><span class="status live">работает</span><p>Переводы, стейкинг и голосование стандартными библиотеками.</p></div>
+        <div><h3>SDK для Python и TypeScript</h3><span class="status live">работает</span><p>Один вызов для оплаты с учётом лимитов кошелька: <code>kaptra-pay</code> и <code>kaptra-agent</code> в npm, <code>kaptra-pay</code> в PyPI.</p></div>
+        <div><h3>Агенты выпускают токены</h3><span class="status live">тестнет</span><p>Агент подаёт заявку в автоматическую проверку по HTTP, платит комиссию ($10 в фабрике токенов, 2 USDC на лаунчпаде) и выпускает свой токен без участия человека. Его токены помечены Made by AI. <a href="{{s.app_tokens}}/#catalog">Каталог</a> · <a href="/docs/agent-tokens.md">Как это работает</a></p></div>
+        <div><h3>MCP-кошелёк и x402</h3><span class="status live">тестнет</span><p>Модель получает инструмент «оплатить», сервис принимает оплату по HTTP 402. <a href="{{s.app_pay}}/agent/">Агент платит сам: демо</a> · <a href="/docs/agents-quickstart.md">Быстрый старт</a> · <a href="{{href:agents}}">Подробнее</a></p></div>
+      </div>
+    </div>
+    <div class="code">
+      <div class="tab"><span>pay.ts · CosmJS</span><button type="button" data-copy="#snippet" data-done="Скопировано">Копировать</button></div>
+<pre id="snippet"><span class="k">import</span> { SigningStargateClient, GasPrice } <span class="k">from</span> <span class="s">"@cosmjs/stargate"</span>;
+<span class="k">import</span> { DirectSecp256k1HdWallet } <span class="k">from</span> <span class="s">"@cosmjs/proto-signing"</span>;
+
+<span class="c">// ключ агента: отдельный, с небольшим балансом</span>
+<span class="k">const</span> wallet = <span class="k">await</span> DirectSecp256k1HdWallet.<span class="f">fromMnemonic</span>(AGENT_MNEMONIC, {
+  prefix: <span class="s">"{{s.bech32_prefix}}"</span>,
+});
+<span class="k">const</span> [agent] = <span class="k">await</span> wallet.<span class="f">getAccounts</span>();
+
+<span class="k">const</span> client = <span class="k">await</span> SigningStargateClient.<span class="f">connectWithSigner</span>(
+  <span class="s">"{{s.rpc_url}}"</span>, wallet,
+  { gasPrice: GasPrice.<span class="f">fromString</span>(<span class="s">"{{s.gas_price_low}}{{s.denom}}"</span>) },
+);
+
+<span class="c">// оплатить 0.25 KPTR за запрос к API</span>
+<span class="k">const</span> tx = <span class="k">await</span> client.<span class="f">sendTokens</span>(
+  agent.address, SERVICE_ADDRESS,
+  [{ denom: <span class="s">"{{s.denom}}"</span>, amount: <span class="s">"250000"</span> }],
+  <span class="s">"auto"</span>, <span class="s">"invoice 7f3a"</span>,
+);
+console.<span class="f">log</span>(tx.transactionHash);</pre>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="games" style="padding-top:0">
+  <div class="wrap dev-grid">
+    <div>
+      <p class="slogan games-slogan">Токены ограничены. Возможности безграничны. Игра бесконечна.</p>
+      <h2>Для инди-разработчиков игр</h2>
+      <p class="lead" style="margin-top:16px">Kaptra поддерживает независимых разработчиков игр. Дайте своей игре собственную валюту, а игроки будут торговать ею на бирже Kaptra.</p>
+      <div class="dev-list">
+        <div><h3>Своя игровая валюта</h3><span class="status live">тестнет</span><p>Создайте монету для игры за пару минут: название, тикер, логотип. <a href="{{s.app_tokens}}">Создать токен</a></p></div>
+        <div><h3>Столько монет, сколько нужно</h3><span class="status live">тестнет</span><p>Объём выпуска выбираете вы, игре не нужен миллиард монет. Можно зафиксировать навсегда или оставить предел.</p></div>
+        <div><h3>Торги на бирже Kaptra</h3><span class="status live">тестнет</span><p>Разместите валюту в паре с KPTR, чтобы игроки могли её покупать и продавать. <a href="{{s.app_trade}}">Открыть биржу</a></p></div>
+        <div><h3>Защита покупателей токенов от администратора</h3><span class="status live">тестнет</span><p>Создатель токена не может забрать деньги покупателей. Его доля (до 20% выпуска) хранится в сети и приходит ему, только когда кривая лаунчпада распродана и токен вышел на биржу. Ликвидность пула забрать нельзя, допечатать токен нельзя.</p></div>
+        <div><h3>Запуск со своим объёмом</h3><span class="status plan">в разработке</span><p>Старт на лаунчпаде, где студия сама решает, сколько монет выставить на продажу.</p></div>
+      </div>
+      <p class="games-note"><b>Торговля только с 18 лет.</b> Игроки младше 18 лет не могут покупать игровые токены и торговать ими. Студии проверяют возраст игроков и соблюдают законы о защите детей и потребителей. <a href="{{href:legal}}#game-developers">Правила для разработчиков игр</a></p>
+    </div>
+    <div class="code game-card" aria-label="Пример игровой валюты">
+      <div class="tab"><span>Пример · игровая валюта</span></div>
+<pre><span class="c">// монета студии, созданная в приложении токенов</span>
+название  <span class="s">"Pixel Forge Gems"</span>
+тикер     <span class="s">GEMS</span>
+выпуск    <span class="k">25 000 000</span>   <span class="c">// выбирает студия</span>
+эмиссия   <span class="k">заморожена навсегда</span>
+рынок     <span class="s">GEMS / KPTR</span> на бирже Kaptra</pre>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="roadmap" style="padding-top:0">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>Маршрут до основной сети</h2>
+      <p class="lead">Следующая станция открывается, только когда пройдена проверка готовности предыдущей.</p>
+    </div>
+    <div class="road">
+      <div class="stop2 here" style="--c:var(--route)"><time>Декабрь 2026</time><h3>Прототип</h3><p>Лимит монет, белый список валидаторов и сжигание работают в локальной сети.</p></div>
+      <div class="stop2" style="--c:var(--route)"><time>I кв. 2027</time><h3>Тестовая сеть</h3><p>4 валидатора, обозреватель, кран, Keplr и Leap, тестовый USDC.</p></div>
+      <div class="stop2 here" style="--c:var(--route)"><time>Декабрь 2026 · большей частью готов</time><h3>Слой агентов</h3><p>Работают: SDK, MCP-кошелёк, x402 с публичным фасилитатором, бюджеты агентов, выпуск токенов агентами с автоматической проверкой, ML-DSA. Дальше: восстановление кошелька и задержка крупных переводов, первые внешние пилоты.</p></div>
+      <div class="stop2" style="--c:var(--route)"><time>До основной сети</time><h3>Аудит</h3><p>Два независимых аудита, награды за уязвимости, юридическое заключение.</p></div>
+      <div class="stop2" style="--c:var(--route)"><time>Скоро</time><h3>Основная сеть</h3><p><a href="{{href:networks}}">kaptra-mainnet-1</a>, 30–50 валидаторов, USDC через Noble, Osmosis, Mintscan.</p></div>
+      <div class="stop2" style="--c:var(--green)"><time>2028</time><h3>Рост</h3><p>Приватные переводы на zk, новые кошельки и биржи, гранты.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="faq" style="padding-top:0">
+  <div class="wrap">
+    <h2 style="margin-bottom:28px">Частые вопросы</h2>
+    <div class="faq">
+{{faq}}
+    </div>
+  </div>
+</section>
+
+<section class="band cta">
+  <div class="wrap">
+    <div>
+      <h2>Подключитесь к тестовой сети раньше других</h2>
+      <p>Добавьте Kaptra в Keplr одной кнопкой, получите тестовые KPTR из крана и отправьте первый платёж.</p>
+    </div>
+    <div class="ctas">
+      <a class="btn" href="{{href:network}}">Открыть страницу сети</a>
+      <a class="btn ghost" href="{{href:validators}}">Стать валидатором</a>
+    </div>
+  </div>
+</section>

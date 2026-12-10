@@ -1,0 +1,36 @@
+syntax = "proto3";
+package kaptra.payments.v1;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "kaptra/payments/v1/payments.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/payments/types";
+
+service Query {
+  rpc Params(QueryParamsRequest) returns (QueryParamsResponse);
+  // Payment returns the receipt of an invoice, or NotFound if it is unpaid.
+  rpc Payment(QueryPaymentRequest) returns (QueryPaymentResponse);
+  rpc MerchantStats(QueryMerchantStatsRequest) returns (QueryMerchantStatsResponse);
+}
+
+message QueryParamsRequest {}
+message QueryParamsResponse {
+  Params params = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryPaymentRequest {
+  string merchant = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string invoice_id = 2;
+}
+message QueryPaymentResponse {
+  Payment payment = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryMerchantStatsRequest {
+  string merchant = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+message QueryMerchantStatsResponse {
+  MerchantStats stats = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}

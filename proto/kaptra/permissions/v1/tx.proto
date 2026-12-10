@@ -1,0 +1,57 @@
+syntax = "proto3";
+package kaptra.permissions.v1;
+
+import "amino/amino.proto";
+import "cosmos/msg/v1/msg.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "kaptra/permissions/v1/permissions.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/permissions/types";
+
+// Msg defines the permissions Msg service.
+service Msg {
+  option (cosmos.msg.v1.service) = true;
+
+  // AllowValidator adds an operator address to the validator allowlist.
+  rpc AllowValidator(MsgAllowValidator) returns (MsgAllowValidatorResponse);
+  // RevokeValidator removes an operator address from the allowlist. A running
+  // validator owned by that address is jailed at the end of the block and can
+  // not be unjailed while it is not allowed.
+  rpc RevokeValidator(MsgRevokeValidator) returns (MsgRevokeValidatorResponse);
+  // UpdateParams updates the module parameters. Only governance may call it.
+  rpc UpdateParams(MsgUpdateParams) returns (MsgUpdateParamsResponse);
+}
+
+message MsgAllowValidator {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "kaptra/permissions/MsgAllowValidator";
+
+  // authority is the governance module account or the configured admin.
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string address = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string note = 3;
+}
+
+message MsgAllowValidatorResponse {}
+
+message MsgRevokeValidator {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "kaptra/permissions/MsgRevokeValidator";
+
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string address = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+message MsgRevokeValidatorResponse {}
+
+message MsgUpdateParams {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "kaptra/permissions/MsgUpdateParams";
+
+  // authority must be the governance module account.
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  Params params = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message MsgUpdateParamsResponse {}

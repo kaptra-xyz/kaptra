@@ -1,0 +1,12 @@
+{
+  "specVersion": "1.0",
+  "entries": [
+    {
+      "identifier": "urn:air:kaptra.xyz:mcp:wallet",
+      "type": "application/mcp-server-card+json",
+      "url": "https://pay.kaptra.xyz/mcp/server-card",
+      "name": "Kaptra wallet helper",
+      "description": "Explains crypto in plain words, opens a self-custodial Kaptra wallet by link, prepares payments the person confirms, and sets daily budgets for AI assistants. Holds no keys."
+    }
+  ]
+}

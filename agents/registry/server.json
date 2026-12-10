@@ -1,0 +1,10 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "xyz.kaptra/wallet",
+  "title": "Kaptra wallet helper",
+  "description": "Explains crypto simply, opens a self-custodial wallet, prepares payments the person confirms",
+  "version": "0.2.0",
+  "websiteUrl": "https://kaptra.xyz/assistant/",
+  "icons": [{ "src": "https://kaptra.xyz/favicon.svg", "mimeType": "image/svg+xml" }],
+  "remotes": [{ "type": "streamable-http", "url": "https://pay.kaptra.xyz/mcp" }]
+}

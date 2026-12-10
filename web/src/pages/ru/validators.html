@@ -1,0 +1,177 @@
+<!--meta {
+ "title": "Как стать валидатором Kaptra: нода, лицензия, награды",
+ "description": "Пошаговая инструкция: требования к серверу, установка kaptrad, подключение к тестовой сети, получение лицензии валидатора, create-validator, награды и штрафы. Майнинга в Kaptra нет, это Proof of Stake с белым списком.",
+ "crumb": "Валидаторам",
+ "schema_type": "HowTo",
+ "howto_steps": [
+  ["Подготовить сервер", "Сервер от 4 ядер, 16 ГБ памяти, NVMe 500 ГБ, Ubuntu 22.04 или 24.04, открытый порт 26656.", "server"],
+  ["Установить kaptrad", "Установить Go 1.25, собрать kaptrad из исходного кода командой make install.", "install"],
+  ["Подключиться к сети", "kaptrad init, скачать генезис, прописать peers и минимальную цену газа, запустить через systemd и дождаться синхронизации.", "join"],
+  ["Создать ключ оператора", "kaptrad keys add operator, сохранить мнемонику и priv_validator_key.json, пополнить адрес.", "keys"],
+  ["Получить лицензию", "Подать заявку; совет или голосование вносит адрес в белый список командой allow-validator.", "licence"],
+  ["Создать валидатора", "Отправить транзакцию staking create-validator с файлом validator.json.", "create"]
+ ]
+} -->
+<header class="band page-head">
+  <div class="wrap">
+    <p class="crumbs"><a href="{{href:index}}">Kaptra</a> / Валидаторам</p>
+    <h1>Как стать валидатором Kaptra</h1>
+    <p class="lead">Майнинга в Kaptra нет. Блоки подписывают валидаторы: серверы, которые держат копию сети, проверяют транзакции и получают за это награды. Чтобы им стать, нужны нода, залог в KPTR и лицензия.</p>
+  </div>
+</header>
+
+<section class="band">
+  <div class="wrap doc">
+    <aside class="toc" style="--c:var(--cyan)">
+      <b>На этой странице</b>
+      <ol>
+        <li><a href="#how">Вместо майнинга</a></li>
+        <li><a href="#server">Сервер</a></li>
+        <li><a href="#install">Установка kaptrad</a></li>
+        <li><a href="#join">Подключение к сети</a></li>
+        <li><a href="#keys">Ключи</a></li>
+        <li><a href="#licence">Лицензия</a></li>
+        <li><a href="#create">Создание валидатора</a></li>
+        <li><a href="#rewards">Награды</a></li>
+        <li><a href="#slashing">Штрафы и отзыв</a></li>
+        <li><a href="#ops">Эксплуатация</a></li>
+      </ol>
+    </aside>
+    <article>
+      <h2 id="how">Вместо майнинга: Proof of Stake с лицензией</h2>
+      <p>В Биткоине блоки находят майнеры, соревнуясь мощностью оборудования. В Kaptra так не делается: сеть работает на Proof of Stake (движок CometBFT), и каждый блок подписывают валидаторы пропорционально своей доле KPTR в залоге.</p>
+      <p>Отличие от обычных сетей Cosmos в том, что валидатором может стать не любой желающий, а только адрес из белого списка. Список хранится в самой сети (модуль <code>x/permissions</code>), его ведёт совет или общее голосование. Это защищает сеть от анонимных операторов и концентрации власти, а у пользователей появляется понятный ответ на вопрос «кто подписывает мои платежи».</p>
+      <div class="callout" style="--c:var(--cyan)"><p><b>Обычный держатель KPTR тоже может зарабатывать</b> без своего сервера: делегировать токены любому валидатору в Keplr или Leap и получать долю наград за вычетом комиссии валидатора.</p></div>
+
+      <h2 id="server">1. Сервер</h2>
+      <div class="scroll"><table>
+        <thead><tr><th></th><th>Минимум</th><th>Рекомендуется</th></tr></thead>
+        <tbody>
+          <tr><td>Процессор</td><td>4 ядра</td><td>8 ядер</td></tr>
+          <tr><td>Память</td><td>16 ГБ</td><td>32 ГБ</td></tr>
+          <tr><td>Диск</td><td>NVMe 500 ГБ</td><td>NVMe 1 ТБ</td></tr>
+          <tr><td>Сеть</td><td>100 Мбит/с</td><td>1 Гбит/с</td></tr>
+          <tr><td>Система</td><td>Ubuntu 22.04</td><td>Ubuntu 24.04</td></tr>
+        </tbody>
+      </table></div>
+      <p>Нужна выделенная машина или VPS с работой 24/7. Откройте входящий порт <code>26656</code> (связь между нодами). Порты <code>26657</code> (RPC), <code>1317</code> (REST) и <code>9090</code> (gRPC) наружу открывать не нужно.</p>
+<pre><code>sudo apt update && sudo apt install -y build-essential git jq curl ufw
+sudo ufw allow 22/tcp && sudo ufw allow 26656/tcp && sudo ufw enable</code></pre>
+
+      <h2 id="install">2. Установка kaptrad</h2>
+      <p>kaptrad — это одна программа: и нода, и командная строка. Соберите её из исходного кода.</p>
+<pre><code># Go 1.25 или новее
+curl -LO https://go.dev/dl/go1.25.5.linux-amd64.tar.gz
+sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go1.25.5.linux-amd64.tar.gz
+echo 'export PATH=$PATH:/usr/local/go/bin:$HOME/go/bin' >> ~/.profile && source ~/.profile
+
+git clone {{s.repo}}.git
+cd kaptra && make install
+kaptrad version</code></pre>
+
+      <h2 id="join">3. Подключение к сети</h2>
+<pre><code>MONIKER="my-validator"          # имя вашего валидатора
+kaptrad init "$MONIKER" --chain-id {{s.chain_id}}
+
+# генезис сети
+curl -s {{s.genesis_url}} | jq '.result.genesis' > ~/.kaptra/config/genesis.json
+
+# соседи и минимальная цена газа
+sed -i 's/^persistent_peers = .*/persistent_peers = "{{s.peers_or}}"/' ~/.kaptra/config/config.toml
+sed -i 's/^minimum-gas-prices = .*/minimum-gas-prices = "{{s.gas_price_low}}{{s.denom}}"/' ~/.kaptra/config/app.toml</code></pre>
+      <p>Актуальный список соседей (<code>persistent_peers</code>) опубликован на <a href="{{href:network}}#params">странице сети</a>.</p>
+      <p>Запустите ноду как службу, чтобы она перезапускалась сама:</p>
+<pre><code>sudo tee /etc/systemd/system/kaptrad.service &gt; /dev/null &lt;&lt;EOF
+[Unit]
+Description=Kaptra node
+After=network-online.target
+
+[Service]
+User=$USER
+ExecStart=$(which kaptrad) start
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl daemon-reload && sudo systemctl enable --now kaptrad
+journalctl -u kaptrad -f</code></pre>
+      <p>Дождитесь, пока нода догонит сеть: команда ниже должна показать <code>false</code>.</p>
+<pre><code>kaptrad status | jq .sync_info.catching_up</code></pre>
+
+      <h2 id="keys">4. Ключи</h2>
+      <p>У валидатора два ключа, и оба нужно беречь:</p>
+      <ul>
+        <li><b>Ключ оператора</b> (адрес <code>{{s.bech32_prefix}}1…</code>): им подписываются заявка, создание валидатора и вывод наград.</li>
+        <li><b>Ключ консенсуса</b> (<code>~/.kaptra/config/priv_validator_key.json</code>): им нода подписывает блоки. Если запустить его на двух серверах сразу, это двойная подпись, за которую валидатор навсегда исключается.</li>
+      </ul>
+<pre><code>kaptrad keys add operator --keyring-backend file
+kaptrad keys show operator -a --keyring-backend file   # ваш адрес {{s.bech32_prefix}}1…</code></pre>
+      <p>Запишите мнемонику на бумагу и сделайте зашифрованную копию <code>priv_validator_key.json</code>. Пополните адрес оператора: в тестовой сети через <a href="{{href:network}}#faucet">кран</a>, для большего залога напишите совету.</p>
+
+      <h2 id="licence">5. Лицензия</h2>
+      <p>Без лицензии сеть отклонит создание валидатора с ошибкой. Чтобы получить её, отправьте заявку: адрес оператора <code>{{s.bech32_prefix}}1…</code>, имя валидатора, компанию или человека за ним, страну, сайт и контакт, описание сервера и того, как устроена защита ключей. Сейчас {{apply}}.</p>
+      <p>Совет проверяет заявку и вносит адрес в белый список транзакцией, которую видно всем:</p>
+<pre><code># это делает совет, не вы
+kaptrad tx permissions allow-validator kptr1… "Компания, лицензия №7" --from council</code></pre>
+      <p>Проверить, что лицензия выдана:</p>
+<pre><code>kaptrad query permissions is-allowed $(kaptrad keys show operator -a --keyring-backend file)
+kaptrad query permissions allowed-validators</code></pre>
+      <p>Список также может изменить общее голосование держателей KPTR через <code>kaptrad tx gov submit-proposal</code>.</p>
+
+      <h2 id="create">6. Создание валидатора</h2>
+      <p>Когда нода синхронизирована и лицензия выдана, опишите валидатора в файле и отправьте транзакцию:</p>
+<pre><code>cat &gt; validator.json &lt;&lt;EOF
+{
+  "pubkey": $(kaptrad comet show-validator),
+  "amount": "1000000000{{s.denom}}",
+  "moniker": "$MONIKER",
+  "website": "https://example.com",
+  "details": "Kaptra validator in Frankfurt",
+  "commission-rate": "0.10",
+  "commission-max-rate": "0.20",
+  "commission-max-change-rate": "0.01",
+  "min-self-delegation": "1"
+}
+EOF
+
+kaptrad tx staking create-validator validator.json \
+  --from operator --keyring-backend file --chain-id {{s.chain_id}} \
+  --gas auto --gas-adjustment 1.5 --gas-prices {{s.gas_price_low}}{{s.denom}}</code></pre>
+      <p><code>amount</code> — ваш собственный залог (здесь 1000 KPTR). Комиссия 10% — доля наград делегаторов, которую получает валидатор. Проверьте результат в <a href="{{s.explorer_url}}">обозревателе</a> или командой:</p>
+<pre><code>kaptrad query staking validator $(kaptrad keys show operator --bech val -a --keyring-backend file)</code></pre>
+
+      <h2 id="rewards">7. Награды</h2>
+      <ul>
+        <li><b>Из резерва.</b> 500 млн KPTR лежат в модуле <code>x/emission</code> и выплачиваются каждый блок: 100 млн за первые 2 года, затем на 20% меньше каждые 2 года.</li>
+        <li><b>Комиссии.</b> Половина каждой комиссии сжигается, вторая половина идёт валидаторам и делегаторам.</li>
+        <li><b>Комиссия валидатора.</b> С наград делегаторов валидатор берёт свой процент (<code>commission-rate</code>).</li>
+      </ul>
+      <p>Награды делятся пропорционально залогу. Вывести их:</p>
+<pre><code>kaptrad tx distribution withdraw-rewards $(kaptrad keys show operator --bech val -a --keyring-backend file) \
+  --commission --from operator --keyring-backend file --gas auto --gas-adjustment 1.5 --gas-prices {{s.gas_price_low}}{{s.denom}}</code></pre>
+
+      <h2 id="slashing">8. Штрафы и отзыв лицензии</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Что случилось</th><th>Что делает сеть</th></tr></thead>
+        <tbody>
+          <tr><td>Нода пропустила больше половины из последних 100 блоков</td><td>штраф 1% залога, отключение на 10 минут; вернуться командой <code>kaptrad tx slashing unjail</code></td></tr>
+          <tr><td>Двойная подпись (ключ консенсуса на двух серверах)</td><td>штраф 5% залога и исключение навсегда</td></tr>
+          <tr><td>Совет отозвал лицензию</td><td>отключение в том же блоке, вернуться через unjail нельзя</td></tr>
+        </tbody>
+      </table></div>
+      <p>Это стандартные значения Cosmos SDK в тестовой сети; для основной сети их утвердит голосование.</p>
+
+      <h2 id="ops">9. Эксплуатация</h2>
+      <ul>
+        <li>Следите за высотой блоков и пропущенными подписями: метрики Prometheus включаются в <code>config.toml</code> (<code>prometheus = true</code>, порт 26660).</li>
+        <li>Для основной сети храните ключ консенсуса в TMKMS или HSM и прячьте валидатор за sentry-нодами.</li>
+        <li>Обновления сети проходят через голосование (модуль upgrade): нода останавливается на заданной высоте, вы ставите новую версию kaptrad и запускаете её снова.</li>
+        <li>Перед остановкой сервера на обслуживание уложитесь в 50 пропущенных блоков или переведите ключ на резервную машину, выключив основную.</li>
+      </ul>
+      <div class="callout" style="--c:var(--accent)"><p>Тестовая сеть Kaptra уже работает с валидатором команды, первые внешние валидаторы войдут во II квартале 2027. Подготовить сервер и пройти шаги 1–4 можно уже сейчас.</p></div>
+    </article>
+  </div>
+</section>

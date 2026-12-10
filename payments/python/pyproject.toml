@@ -1,0 +1,29 @@
+[project]
+name = "kaptra-pay"
+version = "0.1.1"
+description = "Accept x402 payments from AI agents on Kaptra: ASGI paywall middleware (FastAPI, Starlette) and webhook checks"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Pinnacle Dynamics" }]
+keywords = ["kaptra", "x402", "payments", "ai-agents", "cosmos", "asgi", "fastapi"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Framework :: FastAPI",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Internet :: WWW/HTTP",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://kaptra.xyz"
+Documentation = "https://kaptra.xyz/agents/"
+
+[tool.setuptools]
+packages = ["kaptra_pay"]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

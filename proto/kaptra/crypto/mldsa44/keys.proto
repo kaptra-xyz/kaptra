@@ -1,0 +1,24 @@
+syntax = "proto3";
+package kaptra.crypto.mldsa44;
+
+import "amino/amino.proto";
+import "gogoproto/gogo.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/crypto/mldsa44";
+
+// PubKey is a post-quantum ML-DSA-44 (FIPS 204) public key, 1312 bytes.
+message PubKey {
+  option (amino.name) = "kaptra/PubKeyMLDSA44";
+  option (amino.message_encoding) = "key_field";
+  option (gogoproto.goproto_stringer) = false;
+
+  bytes key = 1;
+}
+
+// PrivKey is an ML-DSA-44 private key, stored as its 32-byte seed.
+message PrivKey {
+  option (amino.name) = "kaptra/PrivKeyMLDSA44";
+  option (amino.message_encoding) = "key_field";
+
+  bytes key = 1;
+}

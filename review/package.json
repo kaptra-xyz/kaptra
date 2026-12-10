@@ -1,0 +1,17 @@
+{
+  "name": "kaptra-review",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Kaptra token review: applications for new tokens, automatic checks with Claude, admin page, list of verified tokens",
+  "type": "module",
+  "main": "src/server.mjs",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.18.0"
+  }
+}

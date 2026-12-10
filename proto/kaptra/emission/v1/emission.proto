@@ -1,0 +1,72 @@
+syntax = "proto3";
+package kaptra.emission.v1;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/emission/types";
+
+// Params defines the parameters of the emission module.
+message Params {
+  option (amino.name) = "kaptra/x/emission/Params";
+
+  // denom is the native staking and fee denom (base unit), e.g. "ukptr".
+  string denom = 1;
+  // max_supply is the hard cap of the native token in base units. It is fixed
+  // at genesis and can not be changed by governance.
+  string max_supply = 2 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // initial_period_reward is the amount released from the reward reserve
+  // during the first period.
+  string initial_period_reward = 3 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // reward_decay multiplies the reward at the start of every new period
+  // (0.8 means the reward drops by 20% each period).
+  string reward_decay = 4 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // blocks_per_period is the length of one reward period in blocks.
+  uint64 blocks_per_period = 5;
+  // fee_burn_ratio is the share of collected transaction fees (in denom)
+  // that is burned every block.
+  string fee_burn_ratio = 6 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+// GenesisState defines the emission module's genesis state.
+message GenesisState {
+  Params params = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // start_height is the block height the reward schedule counts from.
+  // 0 means "the first block of the chain".
+  int64 start_height = 2;
+  // total_burned is the amount of fees burned so far.
+  string total_burned = 3 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // total_released is the amount released from the reward reserve so far.
+  string total_released = 4 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}

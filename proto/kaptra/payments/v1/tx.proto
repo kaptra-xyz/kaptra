@@ -1,0 +1,73 @@
+syntax = "proto3";
+package kaptra.payments.v1;
+
+import "amino/amino.proto";
+import "cosmos/base/v1beta1/coin.proto";
+import "cosmos/msg/v1/msg.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "kaptra/payments/v1/payments.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/payments/types";
+
+service Msg {
+  option (cosmos.msg.v1.service) = true;
+
+  // PayInvoice pays a merchant's invoice from the signer's own account.
+  rpc PayInvoice(MsgPayInvoice) returns (MsgPayInvoiceResponse);
+  // AgentPayInvoice pays an invoice from an owner's account with an agent key,
+  // within the owner's x/agent spending grant.
+  rpc AgentPayInvoice(MsgAgentPayInvoice) returns (MsgPayInvoiceResponse);
+  // UpdateParams changes the fee (governance or the admin council).
+  rpc UpdateParams(MsgUpdateParams) returns (MsgUpdateParamsResponse);
+}
+
+message MsgPayInvoice {
+  option (cosmos.msg.v1.signer) = "payer";
+  option (amino.name) = "kaptra/payments/MsgPayInvoice";
+
+  string payer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string merchant = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string invoice_id = 3;
+  repeated cosmos.base.v1beta1.Coin amount = 4 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true,
+    (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins"
+  ];
+  // valid_until: unix seconds after which the payment is refused; 0 = no limit.
+  int64 valid_until = 5;
+}
+
+message MsgAgentPayInvoice {
+  option (cosmos.msg.v1.signer) = "agent";
+  option (amino.name) = "kaptra/payments/MsgAgentPayInvoice";
+
+  string agent = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string owner = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string merchant = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string invoice_id = 4;
+  repeated cosmos.base.v1beta1.Coin amount = 5 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true,
+    (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins"
+  ];
+  int64 valid_until = 6;
+}
+
+message MsgPayInvoiceResponse {
+  repeated cosmos.base.v1beta1.Coin fee = 1 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true,
+    (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins"
+  ];
+}
+
+message MsgUpdateParams {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "kaptra/payments/MsgUpdateParams";
+
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  Params params = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message MsgUpdateParamsResponse {}
