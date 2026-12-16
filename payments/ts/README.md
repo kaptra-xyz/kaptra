@@ -50,8 +50,21 @@ An agent key can also spend from its owner's budget with on-chain limits (`owner
 ## Run a facilitator
 
 ```sh
-KAPTRA_RPC=https://rpc.kaptra.xyz PORT=4020 npx kaptra-facilitator
+KAPTRA_RPC=https://rpc.kaptra.xyz PORT=4020 KAPTRA_CLAIMS_DIR=/var/lib/kaptra-facilitator npx kaptra-facilitator
 ```
+
+The facilitator checks the signature, key, sequence and gas itself (a node
+skips signatures when it simulates), then simulates the transaction.
+
+**Each payment is served once.** The chain refuses a second payment of the same
+invoice, but one signed payment sent to two servers at once would otherwise be
+settled twice. Before broadcasting, the facilitator claims the invoice in
+`KAPTRA_CLAIMS_DIR`, and only that settlement gets success. Every facilitator
+instance that settles for the same merchant must share this folder (one host),
+and a merchant must not switch between facilitators that don't share it. The
+paywall sends a fresh `extra.settlementId` with every request; a retry of the
+same request reuses it and gets the same outcome. Set
+`KAPTRA_REQUIRE_SETTLEMENT_ID=1` to refuse settle requests without one.
 
 ## Links
 

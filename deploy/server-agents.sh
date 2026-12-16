@@ -104,6 +104,9 @@ Group=kaptra
 Environment=KAPTRA_RPC=http://127.0.0.1:26657
 Environment=HOST=127.0.0.1
 Environment=PORT=4020
+Environment=KAPTRA_CLAIMS_DIR=/var/lib/kaptra-facilitator/claims
+StateDirectory=kaptra-facilitator
+StateDirectoryMode=0700
 WorkingDirectory=$DIR/payments/ts
 ExecStart=/usr/bin/node $DIR/payments/ts/dist/facilitator-cli.js
 Restart=always

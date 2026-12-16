@@ -8,7 +8,7 @@
 // price (PAYMENT-REQUIRED header and the same JSON in the body). With one, the
 // payment is settled on chain first, then the handler runs and the response
 // carries PAYMENT-RESPONSE. The protocol fee (1%) is kept by the chain.
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { HttpFacilitator } from "./facilitator.js";
 import {
@@ -48,6 +48,12 @@ export interface PaywallOptions {
   onPaid?: (p: PaidRequest, req: IncomingMessage) => void | Promise<void>;
   /** POSTs an invoice.paid event, signed with HMAC-SHA256 (see verifyWebhook) */
   webhook?: { url: string; secret: string };
+  /**
+   * The settlement id for this paid request, at most 64 bytes. Default: a new
+   * random id per request. To retry a settlement after your own restart, return
+   * an id you stored with the request before settling.
+   */
+  settlementId?: (req: IncomingMessage) => string | Promise<string>;
   /** public base URL used in resource.url (default from the Host header) */
   publicUrl?: string;
 }
@@ -89,6 +95,9 @@ async function sendWebhook(w: { url: string; secret: string }, event: unknown): 
     await new Promise((ok) => setTimeout(ok, 1000 * 2 ** i));
   }
 }
+
+/** A fresh settlement id (128 bits). */
+export const newSettlementId = () => "stl_" + randomBytes(16).toString("base64url");
 
 export function kaptraPaywall(o: PaywallOptions) {
   const fac: Facilitator = typeof o.facilitator === "string" ? new HttpFacilitator(o.facilitator) : o.facilitator;
@@ -132,7 +141,10 @@ export function kaptraPaywall(o: PaywallOptions) {
       const a = payload.accepted;
       if (a.scheme !== base.scheme || a.network !== base.network || a.amount !== base.amount || a.asset !== base.asset || a.payTo !== base.payTo)
         return ask("the payment does not match the current price");
-      const requirements: PaymentRequirements = { ...base, extra: { invoiceId: ex.invoiceId, validUntil: ex.validUntil } };
+      // A fresh settlement id per request: if the same payment arrives twice
+      // (two requests, two instances), only one of them is served.
+      const settlementId = o.settlementId ? await o.settlementId(req) : newSettlementId();
+      const requirements: PaymentRequirements = { ...base, extra: { invoiceId: ex.invoiceId, validUntil: ex.validUntil, settlementId } };
 
       const s: SettleResponse = await fac.settle(payload, requirements);
       if (!s.success) return ask(`${s.errorReason}${s.errorMessage ? ": " + s.errorMessage : ""}`);

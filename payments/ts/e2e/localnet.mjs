@@ -85,7 +85,7 @@ const replay = await fetch("http://127.0.0.1:4021/answer", { headers: { [HEADER_
 const rj = await replay.json();
 console.log(`  ${replay.status} ${rj.error.slice(0, 120)}`);
 assert.equal(replay.status, 402);
-assert.match(rj.error, /^invalid_transaction_state/);
+assert.match(rj.error, /^invalid_exact_cosmos_settlement_claimed/, "a new request with an old payment gets a new settlement id: the claim refuses it");
 
 if (process.env.PY_SELLER) {
   // the Python middleware (payments/python/examples/server.py) on :4031, same facilitator and shop

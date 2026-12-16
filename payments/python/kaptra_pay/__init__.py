@@ -198,7 +198,8 @@ class KaptraPaywall:
             return await ask("missing invoice id")
         if any(acc.get(k) != base[k] for k in ("scheme", "network", "amount", "asset", "payTo")):
             return await ask("the payment does not match the current price")
-        requirements = dict(base, extra={"invoiceId": inv, "validUntil": until})
+        # a fresh settlement id per request: one payment sent twice is served once
+        requirements = dict(base, extra={"invoiceId": inv, "validUntil": until, "settlementId": "stl_" + secrets.token_urlsafe(16)})
         s = await self.fac.settle(payload, requirements)
         if not s.get("success"):
             msg = s.get("errorReason", "settle failed") + (f": {s['errorMessage']}" if s.get("errorMessage") else "")
