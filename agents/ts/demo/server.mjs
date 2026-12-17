@@ -15,12 +15,17 @@
 //   DEMO_LISTEN (default 127.0.0.1:4021)          DEMO_PUBLIC_URL (default https://pay.kaptra.xyz/demo)
 //   DEMO_OWNER_MNEMONIC  DEMO_AGENT_MNEMONIC  DEMO_SELLER_MNEMONIC   (or *_FILE)
 //   DEMO_PRICE_KPTR (0.01)  DEMO_DAILY_KPTR (20)  DEMO_EXPLORER (https://block.kaptra.xyz)
+// Arc (optional): the same API also takes USDC on Circle's Arc, and POST /demo/run?network=arc
+// makes the demo agent pay there from its own Arc key, within a local budget.
+//   DEMO_ARC_SELLER (0x address)  DEMO_ARC_AGENT_KEY (0x key, or _FILE)  DEMO_ARC_PRICE_USDC (0.001)
+//   DEMO_ARC_DAILY_USDC (0.5)  ARC_NETWORK (eip155:5042002)  ARC_RPC  DEMO_ARC_BUDGET_FILE
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { DirectSecp256k1HdWallet } from "@cosmjs/proto-signing";
 import { Comet38Client } from "@cosmjs/tendermint-rpc";
 import { kaptraPaywall } from "kaptra-pay/server";
-import { KaptraPayer, wrapFetch, readPaymentRequired, readSettlement } from "kaptra-pay/client";
+import { KaptraPayer, wrapFetch, readPaymentRequired, readSettlement, EvmPayer, SpendBudget, usdcToUnits, unitsToUsdc } from "kaptra-pay/client";
+import { evmNetworkInfo, ARC_TESTNET } from "kaptra-pay";
 import { HttpFacilitator } from "kaptra-pay/facilitator";
 import { KaptraOwner, KaptraReader, kptrToUkptr, ukptrToKptr } from "../dist/client.js";
 
@@ -41,6 +46,18 @@ if (!ownerWords || !agentWords || !sellerWords) {
   process.exit(1);
 }
 const OWNER = await addrOf(ownerWords), AGENT = await addrOf(agentWords), SELLER = await addrOf(sellerWords);
+
+// ---- Arc (optional)
+const arcNetwork = env.ARC_NETWORK ?? ARC_TESTNET.network;
+const arcInfo = evmNetworkInfo(arcNetwork);
+const ARC_SELLER = (env.DEMO_ARC_SELLER ?? "").trim();
+const arcPrice = env.DEMO_ARC_PRICE_USDC ?? "0.001";
+const arcKey = words("DEMO_ARC_AGENT_KEY");
+const arcPayer = ARC_SELLER && arcKey ? new EvmPayer({
+  privateKey: arcKey, network: arcNetwork, rpc: env.ARC_RPC,
+  budget: new SpendBudget({ perPayment: BigInt(usdcToUnits(arcPrice)) * 5n, daily: BigInt(usdcToUnits(env.DEMO_ARC_DAILY_USDC ?? "0.5")), allowPayTo: [ARC_SELLER] },
+    env.DEMO_ARC_BUDGET_FILE ?? "/var/lib/kaptra-agent-demo/arc-budget.json"),
+}) : undefined;
 
 const comet = await Comet38Client.connect(rpc);
 const reader = await KaptraReader.connectReader(rpc);
@@ -81,6 +98,7 @@ const paywall = kaptraPaywall({
   payTo: SELLER, price: { kptr: price }, facilitator, publicUrl: publicUrl.replace(/\/demo$/, ""),
   description: "Kaptra network report: height, block time, validators, x402 totals", serviceName: "kaptra-demo-report",
   mimeType: "application/json", maxTimeoutSeconds: 60,
+  evm: ARC_SELLER ? [{ payTo: ARC_SELLER, usdc: arcPrice, network: arcNetwork }] : undefined,
 });
 
 async function report() {
@@ -106,7 +124,8 @@ let busy = Promise.resolve();
 const ipRuns = new Map(); // ip -> [timestamps]
 const RUNS_PER_IP_HOUR = Number(env.DEMO_RUNS_PER_IP_HOUR ?? 20);
 
-async function runOnce() {
+async function runOnce(network = "kaptra") {
+  if (network === "arc") return runArc();
   const steps = [];
   const t0 = Date.now();
   const mark = (step, data) => steps.push({ step, ms: Date.now() - t0, ...data });
@@ -134,6 +153,49 @@ async function runOnce() {
   return { ok: true, steps, data, tx: s.transaction, explorer: `${explorer}/tx/${s.transaction}` };
 }
 
+// the demo agent pays in USDC on Arc: its own key, the local budget, only to the demo seller
+async function runArc() {
+  if (!arcPayer) throw new Error("Arc is not set up on this server");
+  const steps = [];
+  const t0 = Date.now();
+  const mark = (step, data) => steps.push({ step, ms: Date.now() - t0, ...data });
+  const local = `http://${host}:${port}/demo/api/report`;
+  const traced = async (input, init) => {
+    const paying = new Headers(init?.headers).has("payment-signature");
+    if (paying) mark("signed", { agent: arcPayer.address, note: "EIP-3009 transferWithAuthorization signed by the agent's Arc key, within its daily budget; the facilitator pays the gas" });
+    const r = await fetch(input, init);
+    if (!paying && r.status === 402) {
+      const req = (await readPaymentRequired(r))?.accepts?.find((a) => a.network === arcNetwork);
+      mark("402", { status: r.status, price: req ? `${unitsToUsdc(req.amount)} USDC` : undefined, payTo: req?.payTo, network: req?.network });
+    }
+    return r;
+  };
+  let paid;
+  const f = wrapFetch(traced, arcPayer, { maxAmount: { [arcInfo?.usdc ?? ARC_TESTNET.usdc]: usdcToUnits(arcPrice) }, onPayment: ({ settlement }) => { paid = settlement; } });
+  const res = await f(local);
+  const s = paid ?? readSettlement(res);
+  if (res.status !== 200 || !s?.success) throw new Error(`payment failed: HTTP ${res.status} ${s?.errorReason ?? ""} ${(await res.text()).slice(0, 200)}`);
+  const link = `${arcInfo?.explorer ?? ""}/tx/${s.transaction}`;
+  mark("settled", { tx: s.transaction, explorer: link, payer: s.payer, network: arcNetwork });
+  const data = await res.json();
+  mark("data", { status: res.status });
+  return { ok: true, network: arcNetwork, steps, data, tx: s.transaction, explorer: link };
+}
+
+async function arcInfoBlock() {
+  if (!arcPayer) return null;
+  let recent = [], stats = null;
+  try { recent = (await (await fetch(`${facUrl}/evm/payments?network=${arcNetwork}&limit=10`)).json()); } catch { /* optional */ }
+  try { stats = await (await fetch(`${facUrl}/evm/stats?network=${arcNetwork}`)).json(); } catch { /* optional */ }
+  const b = arcPayer.budget;
+  return {
+    network: arcNetwork, name: arcInfo?.name, price: `${arcPrice} USDC`, seller: ARC_SELLER, agent: arcPayer.address,
+    agent_balance: await arcPayer.usdcBalance().then((u) => `${unitsToUsdc(u)} USDC`).catch(() => "unknown"),
+    budget: { per_payment: `${unitsToUsdc(b.limits.perPayment)} USDC`, daily: `${unitsToUsdc(b.limits.daily)} USDC`, left_today: `${unitsToUsdc(b.left())} USDC`, recipients: [ARC_SELLER] },
+    explorer: arcInfo?.explorer, stats, recent,
+  };
+}
+
 async function info() {
   const st = await reader.grant(OWNER, AGENT);
   let recent = [];
@@ -153,6 +215,7 @@ async function info() {
       recipients: st.grant.allowedRecipients,
     } : null,
     recent: recent.map((r) => ({ invoice: r.invoice_id, amount: r.amount, payer: r.payer, agent: r.agent, tx: r.transaction, height: r.height })),
+    arc: await arcInfoBlock(),
   };
 }
 
@@ -183,7 +246,8 @@ const server = createServer(async (req, res) => {
       const now = Date.now(), recent = (ipRuns.get(ip) ?? []).filter((t) => now - t < 3600_000);
       if (recent.length >= RUNS_PER_IP_HOUR) return send(res, 429, { ok: false, error: "too many runs from this address, try again in an hour" });
       recent.push(now); ipRuns.set(ip, recent);
-      const job = busy.then(runOnce, runOnce);
+      const net = u.searchParams.get("network") === "arc" ? "arc" : "kaptra";
+      const job = busy.then(() => runOnce(net), () => runOnce(net));
       busy = job.catch(() => {});
       try { return send(res, 200, await job); } catch (e) {
         log("run failed:", e?.message ?? e);
@@ -198,4 +262,4 @@ const server = createServer(async (req, res) => {
 
 await ensureGrant().catch((e) => log("could not set the agent's budget yet:", e?.message ?? e));
 setInterval(() => ensureGrant().catch((e) => log("grant check:", e?.message ?? e)), 3600_000).unref();
-server.listen(Number(port), host, () => log(`agent-demo on http://${host}:${port}/demo  seller ${SELLER}  agent ${AGENT}  owner ${OWNER}`));
+server.listen(Number(port), host, () => log(`agent-demo on http://${host}:${port}/demo  seller ${SELLER}  agent ${AGENT}  owner ${OWNER}${arcPayer ? `  arc agent ${arcPayer.address} -> ${ARC_SELLER}` : ""}`));

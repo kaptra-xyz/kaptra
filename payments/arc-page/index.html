@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaptra on Arc: AI agents pay in USDC over x402</title>
+<meta name="description" content="Kaptra's public x402 facilitator settles USDC payments on Circle's Arc. Watch an AI agent pay for an API by itself, within a budget its owner set.">
+<style>
+  :root { --bg:#0b0f14; --card:#121922; --line:#223041; --text:#e6edf3; --muted:#8b9bb0; --accent:#4cc2ff; --ok:#3ddc97; --bad:#ff6b6b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  main { max-width:960px; margin:0 auto; padding:32px 20px 64px; }
+  h1 { font-size:30px; margin:0 0 6px; } h2 { font-size:19px; margin:32px 0 12px; }
+  p.lead { color:var(--muted); margin:0 0 24px; max-width:720px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .tile b { display:block; font-size:24px; font-variant-numeric:tabular-nums; }
+  .tile span { color:var(--muted); font-size:13px; }
+  button { background:var(--accent); color:#04121c; border:0; border-radius:10px; padding:12px 18px; font-weight:600; font-size:15px; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:wait; }
+  ol.steps { list-style:none; padding:0; margin:16px 0 0; }
+  ol.steps li { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 14px; margin-bottom:8px; }
+  ol.steps .t { color:var(--muted); font-size:12px; float:right; }
+  code, .mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; word-break:break-all; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:500; }
+  a { color:var(--accent); }
+  .muted { color:var(--muted); } .ok { color:var(--ok); } .bad { color:var(--bad); }
+  pre { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; overflow:auto; font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>AI agents pay in USDC on Arc</h1>
+  <p class="lead">Kaptra's public <a href="https://x402.org">x402</a> facilitator now settles payments in USDC on Circle's Arc, next to payments on the Kaptra chain. A seller adds one line to its paywall; an AI agent pays from its own Arc address, only within the limits its owner set. Network: <b id="net">Arc Testnet</b>.</p>
+
+  <div class="grid">
+    <div class="tile"><b id="s-pay">–</b><span>payments settled</span></div>
+    <div class="tile"><b id="s-vol">–</b><span>USDC paid to sellers</span></div>
+    <div class="tile"><b id="s-payers">–</b><span>paying agents</span></div>
+    <div class="tile"><b id="s-day">–</b><span>payments in 24 h</span></div>
+  </div>
+
+  <h2>Watch an agent pay</h2>
+  <p class="muted">The demo agent asks a paid API for a Kaptra network report. The API answers <code>402 Payment Required</code> with a price in USDC on Arc; the agent signs an EIP-3009 authorization within its daily budget; the facilitator submits it on Arc and the API returns the data.</p>
+  <button id="run">Run the agent on Arc</button>
+  <ol class="steps" id="steps"></ol>
+  <pre id="data" hidden></pre>
+
+  <h2>Recent Arc payments</h2>
+  <table>
+    <thead><tr><th>Time</th><th>Amount</th><th>Agent</th><th>Seller</th><th>Transaction</th></tr></thead>
+    <tbody id="recent"><tr><td colspan="5" class="muted">loading…</td></tr></tbody>
+  </table>
+
+  <h2>Take USDC on Arc in your API</h2>
+<pre>import { kaptraPaywall } from "kaptra-pay/server";
+
+app.get("/answer", kaptraPaywall({
+  facilitator: "https://pay.kaptra.xyz/facilitator",
+  evm: [{ payTo: "0xYourArcAddress", usdc: "0.01" }],   // Arc testnet by default
+  // payTo: "kptr1...", price: { kptr: "0.05" },          // and/or on Kaptra
+}), handler);</pre>
+  <p class="muted">Agents with the Kaptra MCP wallet pay with <code>kaptra_fetch_paid</code> once <code>KAPTRA_ARC_KEY_FILE</code> is set; the owner's limits are <code>KAPTRA_ARC_MAX_PER_PAYMENT_USDC</code> and <code>KAPTRA_ARC_DAILY_USDC</code>. Any standard x402 client that pays with EIP-3009 on Arc works too. Facilitator: <a href="/facilitator/supported">/facilitator/supported</a>, <a href="/facilitator/evm/stats">/facilitator/evm/stats</a>.</p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let explorer = "https://explorer.testnet.arc.io";
+const usdc = (u) => (Number(u) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 6 });
+const short = (a) => a ? a.slice(0, 6) + "…" + a.slice(-4) : "";
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const txLink = (h) => /^0x[0-9a-fA-F]{64}$/.test(h) ? `<a class="mono" href="${explorer}/tx/${h}" target="_blank" rel="noopener">${short(h)}</a>` : "";
+const addrLink = (a) => /^0x[0-9a-fA-F]{40}$/.test(a) ? `<a class="mono" href="${explorer}/address/${a}" target="_blank" rel="noopener">${short(a)}</a>` : "";
+
+async function load() {
+  try {
+    const s = await (await fetch("/facilitator/evm/stats", { cache: "no-store" })).json();
+    if (s.explorer) explorer = s.explorer;
+    if (s.network === "eip155:5042") $("net").textContent = "Arc";
+    $("s-pay").textContent = s.payments; $("s-vol").textContent = usdc(s.volume);
+    $("s-payers").textContent = s.payers; $("s-day").textContent = s.last24h.payments;
+  } catch { $("s-pay").textContent = "off"; }
+  try {
+    const r = await (await fetch("/facilitator/evm/payments?limit=20", { cache: "no-store" })).json();
+    $("recent").innerHTML = r.length ? r.map((p) => `<tr><td>${esc(new Date(p.time).toLocaleString())}</td><td>${usdc(p.amount)} USDC</td><td>${addrLink(p.payer)}</td><td>${addrLink(p.payTo)}</td><td>${txLink(p.transaction)}</td></tr>`).join("")
+      : `<tr><td colspan="5" class="muted">no payments yet</td></tr>`;
+  } catch { $("recent").innerHTML = `<tr><td colspan="5" class="muted">unavailable</td></tr>`; }
+}
+
+const labels = { "402": "API answered 402 Payment Required", signed: "Agent signed the payment", settled: "Settled on Arc", data: "API returned the data" };
+$("run").onclick = async () => {
+  const b = $("run"); b.disabled = true; $("steps").innerHTML = "<li class='muted'>the agent is working…</li>"; $("data").hidden = true;
+  try {
+    const r = await (await fetch("/demo/run?network=arc", { method: "POST" })).json();
+    if (!r.ok) throw new Error(r.error || "failed");
+    $("steps").innerHTML = r.steps.map((s) => {
+      let d = "";
+      if (s.step === "402") d = `price <b>${esc(s.price)}</b> to ${addrLink(s.payTo)} on <code>${esc(s.network)}</code>`;
+      if (s.step === "signed") d = `agent ${addrLink(s.agent)}. ${esc(s.note)}`;
+      if (s.step === "settled") d = `transaction ${txLink(s.tx)}`;
+      if (s.step === "data") d = `HTTP ${esc(s.status)}`;
+      return `<li><span class="t">${s.ms} ms</span><b class="ok">${labels[s.step] || esc(s.step)}</b><br>${d}</li>`;
+    }).join("");
+    $("data").textContent = JSON.stringify(r.data, null, 2); $("data").hidden = false;
+    load();
+  } catch (e) {
+    $("steps").innerHTML = `<li class="bad">${esc(e.message)}</li>`;
+  } finally { b.disabled = false; }
+};
+load(); setInterval(load, 30000);
+</script>
+</body>
+</html>

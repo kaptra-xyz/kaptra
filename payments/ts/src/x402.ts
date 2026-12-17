@@ -46,7 +46,8 @@ export interface PaymentPayload {
   x402Version: number;
   resource?: ResourceInfo;
   accepted: PaymentRequirements;
-  payload: { transaction: string } & Record<string, unknown>;
+  /** Kaptra: { transaction }; EVM: { signature, authorization } */
+  payload: Record<string, any>;
   extensions?: Record<string, unknown>;
 }
 

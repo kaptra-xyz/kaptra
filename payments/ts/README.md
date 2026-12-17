@@ -66,6 +66,36 @@ paywall sends a fresh `extra.settlementId` with every request; a retry of the
 same request reuses it and gets the same outcome. Set
 `KAPTRA_REQUIRE_SETTLEMENT_ID=1` to refuse settle requests without one.
 
+## USDC on Circle's Arc
+
+The same paywall, facilitator and paying fetch also work with USDC on
+[Arc](https://docs.arc.io) (testnet `eip155:5042002` by default, mainnet
+`eip155:5042`), using the standard x402 `exact` scheme for EVM: the agent signs
+an EIP-3009 `transferWithAuthorization`, the facilitator submits it and pays the
+gas. Nothing moves between Arc and the Kaptra chain; the seller gets the full
+amount on Arc (the Kaptra protocol fee does not apply there).
+
+```ts
+// sell: Kaptra, Arc, or both
+app.get("/answer", kaptraPaywall({
+  facilitator: "https://pay.kaptra.xyz/facilitator",
+  payTo: "kptr1...", price: { kptr: "0.05" },
+  evm: [{ payTo: "0xYourArcAddress", usdc: "0.01" }],
+}), handler);
+
+// pay: an agent key on Arc with its owner's limits (kept next to the key, not on chain)
+import { EvmPayer, SpendBudget, wrapFetch, ARC_TESTNET } from "kaptra-pay/client";
+const arc = new EvmPayer({
+  privateKey: process.env.ARC_KEY as `0x${string}`,
+  budget: new SpendBudget({ perPayment: 100_000n, daily: 1_000_000n }, "arc-budget.json"), // 0.1 / 1 USDC
+});
+const fetchPaid = wrapFetch(fetch, [kaptraPayer, arc], { maxAmount: { ukptr: "1000000", [ARC_TESTNET.usdc]: "100000" } });
+```
+
+Facilitator: set `ARC_FACILITATOR_KEY` (a key with some native USDC on Arc for
+gas); `GET /evm/stats` and `GET /evm/payments` show settled Arc payments.
+Local end-to-end test on an Arc-like chain: `npm run e2e:arc`.
+
 ## Links
 
 - Network, wallets and faucet: https://kaptra.xyz

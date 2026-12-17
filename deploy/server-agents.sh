@@ -14,6 +14,14 @@
 #   bash deploy/server-agents.sh run         one paid request by the demo agent, from the server
 #   bash deploy/server-agents.sh topup [N]   send N KPTR (default 200) from the faucet key to the demo owner
 #
+# USDC on Circle's Arc (testnet by default), next to Kaptra; the chain does not change:
+#   bash deploy/server-agents.sh arc-setup   makes the Arc keys (facilitator gas key, demo agent,
+#       demo seller) in /etc/kaptra/arc-*.env, restarts both services, prints the two addresses
+#       to fund with test USDC at https://faucet.circle.com (Arc Testnet)
+#   bash deploy/server-agents.sh arc-status  Arc balances, the demo agent's budget, payments so far
+#   bash deploy/server-agents.sh arc-run     one paid request on Arc by the demo agent
+#   Public: https://pay.<domain>/facilitator/evm/stats, /facilitator/evm/payments, https://pay.<domain>/arc/
+#
 # Keys live in /etc/kaptra/agent-demo.env (root and the kaptra user only). They
 # hold test coins only; the agent key can spend at most DEMO_DAILY_KPTR a day,
 # and only to the demo seller (x/agent grant).
@@ -34,6 +42,15 @@ topup() { # kptr
   echo "   $1 KPTR from the faucet key to the demo owner $owner"
   run tx bank send faucet "$owner" "$(( $1 * 1000000 ))ukptr" $K --chain-id "$(chain_id)" --node tcp://127.0.0.1:26657 \
     --gas 200000 --gas-prices 0.0025ukptr -y -o json | jq -r .txhash
+}
+ARC_FAC=/etc/kaptra/arc-facilitator.env
+ARC_DEMO=/etc/kaptra/arc-demo.env
+evm_new() { (cd "$DIR/payments/ts" && node -e 'import("viem/accounts").then(m=>{const k=m.generatePrivateKey();console.log(k+" "+m.privateKeyToAccount(k).address)})'); }
+evm_addr() { (cd "$DIR/payments/ts" && K="$1" node -e 'import("viem/accounts").then(m=>console.log(m.privateKeyToAccount(process.env.K.trim()).address))'); }
+arcv() { sed -n "s/^$2=//p" "$1" 2>/dev/null | tail -1; }
+arc_run() {
+  local out; out=$(curl -fsS -m 90 -X POST '127.0.0.1:4021/demo/run?network=arc') || { echo "the Arc run failed:"; curl -sS -m 90 -X POST '127.0.0.1:4021/demo/run?network=arc'; echo; return 1; }
+  echo "$out" | jq -r '"   paid on \(.network): \(.ok)\n   tx: \(.tx)\n   \(.explorer)"'
 }
 run_demo() {
   local out; out=$(curl -fsS -m 90 -X POST 127.0.0.1:4021/demo/run) || { echo "the demo run failed:"; curl -sS -m 90 -X POST 127.0.0.1:4021/demo/run; echo; return 1; }
@@ -105,6 +122,8 @@ Environment=KAPTRA_RPC=http://127.0.0.1:26657
 Environment=HOST=127.0.0.1
 Environment=PORT=4020
 Environment=KAPTRA_CLAIMS_DIR=/var/lib/kaptra-facilitator/claims
+Environment=ARC_LEDGER=/var/lib/kaptra-facilitator/arc-payments.jsonl
+EnvironmentFile=-/etc/kaptra/arc-facilitator.env
 StateDirectory=kaptra-facilitator
 StateDirectoryMode=0700
 WorkingDirectory=$DIR/payments/ts
@@ -128,6 +147,9 @@ Wants=network-online.target kaptra-facilitator.service
 User=kaptra
 Group=kaptra
 EnvironmentFile=$ENVF
+EnvironmentFile=-/etc/kaptra/arc-demo.env
+Environment=DEMO_ARC_BUDGET_FILE=/var/lib/kaptra-agent-demo/arc-budget.json
+StateDirectory=kaptra-agent-demo
 WorkingDirectory=$DIR/agents/ts
 ExecStart=/usr/bin/node $DIR/agents/ts/demo/server.mjs
 Restart=always
@@ -152,14 +174,21 @@ UNIT
     mkdir -p /var/www/kaptra-apps/pay/agent
     cp payments/agent-demo/index.html payments/agent-demo/agent-i18n.js /var/www/kaptra-apps/pay/agent/
     cp web/src/static/docs/agents-quickstart.md /var/www/kaptra-apps/pay/agent/quickstart.md
+    mkdir -p /var/www/kaptra-apps/pay/arc
+    cp payments/arc-page/index.html /var/www/kaptra-apps/pay/arc/
     sed -i -E "s#(kaptra-ui\.js|kaptra-i18n\.js|kaptra-theme\.css|agent-i18n\.js)(['\"])#\1?v=$V\2#g" /var/www/kaptra-apps/pay/agent/index.html
     sed -i "s#http://127.0.0.1:4020#https://pay.$D/facilitator#" /var/www/kaptra-apps/pay/index.html
     chmod -R a+rX /var/www/kaptra-apps/pay
   else
     echo "   /var/www/kaptra-apps/pay is missing: run deploy/server-apps.sh first" >&2
   fi
-  echo "==> nginx: /facilitator/ and /demo/ on pay.$D"
-  bash deploy/server-subdomains.sh "$D" | tail -2
+  # nginx paths: set once; a later run leaves the live config alone (other deploys may have added subdomains since)
+  if grep -rqs "127.0.0.1:4020" /etc/nginx/; then
+    echo "==> nginx: /facilitator/ and /demo/ on pay.$D are already set"
+  else
+    echo "==> nginx: /facilitator/ and /demo/ on pay.$D"
+    bash deploy/server-subdomains.sh "$D" | tail -2
+  fi
 
   echo "==> Checks"
   curl -fsS 127.0.0.1:4020/supported | jq -c '.kinds[0]'
@@ -174,7 +203,38 @@ status)
   curl -fsS 127.0.0.1:4021/demo/info | jq '{seller, agent, owner, owner_balance, budget}'
   journalctl -u kaptra-agent-demo -n 8 --no-pager -o cat
   ;;
+arc-setup)
+  [ -d "$DIR/payments/ts/node_modules/viem" ] || { echo "run install first (the libraries with Arc support are not built yet)" >&2; exit 1; }
+  NET="${2:-eip155:5042002}"
+  mkdir -p /etc/kaptra
+  if [ ! -f "$ARC_FAC" ]; then
+    read -r FK FA <<<"$(evm_new)"
+    printf '%s\n' "# x402 facilitator on Arc: this key pays the gas (native USDC). Test coins only." "ARC_NETWORK=$NET" "ARC_FACILITATOR_KEY=$FK" > "$ARC_FAC"
+    echo "==> New facilitator gas key $FA in $ARC_FAC"
+  fi
+  if [ ! -f "$ARC_DEMO" ]; then
+    read -r AK AA <<<"$(evm_new)"; read -r SK SA <<<"$(evm_new)"
+    printf '%s\n' "# Agent demo on Arc. Test coins only." "ARC_NETWORK=$NET" "DEMO_ARC_AGENT_KEY=$AK" "DEMO_ARC_SELLER=$SA" "DEMO_ARC_SELLER_KEY=$SK" \
+      "DEMO_ARC_PRICE_USDC=0.001" "DEMO_ARC_DAILY_USDC=0.5" > "$ARC_DEMO"
+    echo "==> New demo agent $AA and seller $SA in $ARC_DEMO"
+  fi
+  chown root:kaptra "$ARC_FAC" "$ARC_DEMO" && chmod 0640 "$ARC_FAC" "$ARC_DEMO"
+  systemctl restart kaptra-facilitator; sleep 3; systemctl restart kaptra-agent-demo
+  journalctl -u kaptra-facilitator -n 5 --no-pager -o cat | grep -i arc || true
+  echo
+  echo "Fund these two with test USDC at https://faucet.circle.com (network: Arc Testnet):"
+  echo "   facilitator gas key: $(evm_addr "$(arcv "$ARC_FAC" ARC_FACILITATOR_KEY)")"
+  echo "   demo agent:          $(evm_addr "$(arcv "$ARC_DEMO" DEMO_ARC_AGENT_KEY)")"
+  echo "then:  bash deploy/server-agents.sh arc-run"
+  ;;
+arc-status)
+  curl -fsS 127.0.0.1:4020/evm/stats | jq '{network, payments, volume_usdc: ((.volume|tonumber)/1e6), payers, sellers, gas_key: .gas.address, gas_usdc: ((.gas.balance|tonumber)/1e18)}' \
+    || echo "Arc is off in the facilitator (see: journalctl -u kaptra-facilitator | grep -i arc)"
+  curl -fsS 127.0.0.1:4021/demo/info | jq '.arc | {agent, agent_balance, seller, price, budget}'
+  echo "   facilitator gas key: $(evm_addr "$(arcv "$ARC_FAC" ARC_FACILITATOR_KEY)")"
+  ;;
+arc-run) arc_run ;;
 run) run_demo ;;
 topup) topup "${2:-200}" ;;
-*) sed -n '2,20p' "$0"; exit 1 ;;
+*) sed -n '2,30p' "$0"; exit 1 ;;
 esac

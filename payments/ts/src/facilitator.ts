@@ -17,6 +17,8 @@ import { decodeTxRaw } from "@cosmjs/proto-signing";
 import { QueryClient, StargateClient } from "@cosmjs/stargate";
 import { Comet38Client } from "@cosmjs/tendermint-rpc";
 import { SimulateRequest, SimulateResponse } from "cosmjs-types/cosmos/tx/v1beta1/service";
+import type { EvmFacilitator } from "./evm-facilitator.js";
+import { evmNetworkInfo, isEvmNetwork } from "./evm.js";
 import { Claim, ClaimStore, MemoryClaimStore, claimKey, intentOf } from "./claims.js";
 import {
   MsgAgentPayInvoiceCodec, MsgPayInvoiceCodec, Payment, MerchantStats,
@@ -415,7 +417,12 @@ async function readJson(req: IncomingMessage, limit = 256 * 1024): Promise<any> 
  * GET /payment?merchant=&invoiceId=, GET /merchant/:addr (totals),
  * GET /merchant/:addr/payments (recent payments, for the merchant dashboard).
  */
-export function serveFacilitator(f: KaptraFacilitator, port: number, host = "127.0.0.1"): Promise<Server> {
+export function serveFacilitator(f: KaptraFacilitator, port: number, host = "127.0.0.1", evm: EvmFacilitator[] = []): Promise<Server> {
+  const evmOf = (network: unknown) => evm.find((e) => e.network === network);
+  const supported = async (): Promise<SupportedResponse> => {
+    const all = [await f.supported(), ...(await Promise.all(evm.map((e) => e.supported())))];
+    return { kinds: all.flatMap((s) => s.kinds), extensions: [], signers: Object.assign({}, ...all.map((s) => s.signers)) };
+  };
   const json = (res: import("node:http").ServerResponse, code: number, o: unknown) => {
     res.writeHead(code, { "content-type": "application/json", "access-control-allow-origin": "*" });
     res.end(JSON.stringify(o, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
@@ -423,8 +430,21 @@ export function serveFacilitator(f: KaptraFacilitator, port: number, host = "127
   const server = createServer(async (req, res) => {
     try {
       const u = new URL(req.url ?? "/", "http://x");
-      if (req.method === "GET" && u.pathname === "/supported") return json(res, 200, await f.supported());
-      if (req.method === "GET" && u.pathname === "/health") return json(res, 200, { ok: true, network: f.network });
+      if (req.method === "GET" && u.pathname === "/supported") return json(res, 200, await supported());
+      if (req.method === "GET" && u.pathname === "/health") return json(res, 200, { ok: true, network: f.network, networks: [f.network, ...evm.map((e) => e.network)] });
+      // payments on EVM networks (Arc), from the facilitator's own ledger: GET /evm/stats, GET /evm/payments
+      const em = /^\/evm\/(stats|payments)$/.exec(u.pathname);
+      if (req.method === "GET" && em) {
+        const net = u.searchParams.get("network") ?? undefined;
+        const e = net ? evmOf(net) : evm[0];
+        if (!e) return json(res, 404, { error: "no such EVM network here" });
+        if (em[1] === "stats") {
+          const gas = { address: e.account.address, balance: (await e.gasBalance().catch(() => -1n)).toString() }; // wei of native USDC (18 decimals); -1 = RPC unreachable
+          return json(res, 200, { ...(await e.ledger.stats(e.network)), asset: e.assets[0], decimals: 6, explorer: evmNetworkInfo(e.network)?.explorer, gas });
+        }
+        const limit = Math.max(1, Math.min(200, Number(u.searchParams.get("limit") ?? 50) || 50));
+        return json(res, 200, (await e.ledger.recent(e.network, limit)).map(({ resource: _r, ...s }) => s));
+      }
       if (req.method === "GET" && u.pathname === "/payment") {
         const p = await f.payment(u.searchParams.get("merchant") ?? "", u.searchParams.get("invoiceId") ?? "");
         return p ? json(res, 200, p) : json(res, 404, { error: "not paid" });
@@ -437,7 +457,9 @@ export function serveFacilitator(f: KaptraFacilitator, port: number, host = "127
       if (req.method === "POST" && (u.pathname === "/verify" || u.pathname === "/settle")) {
         const b = await readJson(req);
         if (!b?.paymentPayload || !b?.paymentRequirements) return json(res, 400, { isValid: false, success: false, invalidReason: "invalid_payload", errorReason: "invalid_payload" });
-        const out = u.pathname === "/verify" ? await f.verify(b.paymentPayload, b.paymentRequirements) : await f.settle(b.paymentPayload, b.paymentRequirements);
+        const net = b.paymentRequirements?.network;
+        const g: Facilitator = isEvmNetwork(net) ? (evmOf(net) ?? f) : f; // an unknown EVM network gets invalid_network from f
+        const out = u.pathname === "/verify" ? await g.verify(b.paymentPayload, b.paymentRequirements) : await g.settle(b.paymentPayload, b.paymentRequirements);
         return json(res, 200, out);
       }
       json(res, 404, { error: "not found" });

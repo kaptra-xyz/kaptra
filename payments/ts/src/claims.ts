@@ -22,6 +22,8 @@ export interface Claim {
   txHash: string;
   payer: string;
   state: ClaimState;
+  /** EVM: the transaction that submitted the authorization */
+  chainTx?: string;
   /** set when the state became failed */
   reason?: string;
   updatedAt: number;

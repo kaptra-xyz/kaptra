@@ -11,6 +11,17 @@
 //   KAPTRA_MAX_TOKENS_PER_DAY  how many tokens this agent may create in 24 hours (default 1, 0 = none)
 //   KAPTRA_REVIEW_URL          token review service (default https://tokens.kaptra.xyz)
 //   KAPTRA_AGENT_NAME          optional: which agent or model this is, sent with review applications
+// USDC on Circle's Arc (optional, x402 "exact" with EIP-3009; Arc is off without a key):
+//   KAPTRA_ARC_KEY             the agent's 0x private key on Arc (or KAPTRA_ARC_KEY_FILE: made there if missing)
+//   KAPTRA_ARC_NETWORK         eip155:5042002 (Arc testnet, default) or eip155:5042 (Arc mainnet)
+//   KAPTRA_ARC_RPC             default the network's public RPC
+//   KAPTRA_ARC_USDC            the USDC contract (default Arc's 0x3600…0000)
+//   KAPTRA_ARC_MAX_PER_PAYMENT_USDC  owner's limit per payment (default 0.1)
+//   KAPTRA_ARC_DAILY_USDC      owner's limit per rolling 24 hours (default 1)
+//   KAPTRA_ARC_ALLOW           optional comma list of 0x sellers this agent may pay
+//   KAPTRA_ARC_BUDGET_FILE     where spending is counted (default next to the key file, or ~/.kaptra/arc-budget.json)
+// On Arc the limits are kept by this server, not by a chain module: fund the
+// agent's Arc address only with what it may spend.
 //
 // Without any owner grant the wallet still works for tokens: the agent then
 // pays fees and gas from its own address.
@@ -20,7 +31,10 @@ import { DEFAULT_WALLET_URL, budgetLink } from "./requests.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { KaptraPayer, PaymentRefused, readSettlement, wrapFetch } from "kaptra-pay/client";
+import { KaptraPayer, PaymentRefused, readSettlement, wrapFetch, EvmPayer, SpendBudget, BudgetExceeded, newEvmKey, usdcToUnits, unitsToUsdc, X402Payer } from "kaptra-pay/client";
+import { evmNetworkInfo, ARC_TESTNET } from "kaptra-pay";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { KaptraAgent, newAgentMnemonic, kptrToUkptr, ukptrToKptr, toBaseUnits, PREFIX, DENOM } from "./client.js";
 import { KaptraReview, REJECT_REASONS, PENDING_REASONS, DEFAULT_REVIEW_URL } from "./review.js";
 
@@ -115,36 +129,93 @@ const x402Max = BigInt(kptrToUkptr(env.KAPTRA_X402_MAX_KPTR ?? "1"));
 let payerP: Promise<KaptraPayer> | undefined;
 const payer = async () => (payerP ??= (async () => KaptraPayer.connect({ rpc, mnemonic, owner: await owner(await agent()) }))());
 
+// ---------------------------------------------------------------- Arc (USDC)
+const arcKeyFile = env.KAPTRA_ARC_KEY_FILE;
+if (!env.KAPTRA_ARC_KEY && arcKeyFile && !existsSync(arcKeyFile)) {
+  const k = newEvmKey();
+  mkdirSync(dirname(arcKeyFile), { recursive: true });
+  writeFileSync(arcKeyFile, k.privateKey + "\n", { mode: 0o600 });
+  console.error(`kaptra-mcp: new Arc key ${k.address} saved in ${arcKeyFile}`);
+}
+const arcKey = (env.KAPTRA_ARC_KEY ?? (arcKeyFile ? readFileSync(arcKeyFile, "utf8") : "")).trim();
+const arcNetwork = env.KAPTRA_ARC_NETWORK ?? ARC_TESTNET.network;
+const arcInfo = evmNetworkInfo(arcNetwork);
+const arcUsdc = (env.KAPTRA_ARC_USDC ?? arcInfo?.usdc) as `0x${string}` | undefined; // the USDC contract (override for other EVM networks)
+const arcPayer: EvmPayer | undefined = arcKey ? new EvmPayer({
+  privateKey: arcKey as `0x${string}`, network: arcNetwork, rpc: env.KAPTRA_ARC_RPC,
+  budget: new SpendBudget({
+    perPayment: BigInt(usdcToUnits(env.KAPTRA_ARC_MAX_PER_PAYMENT_USDC ?? "0.1")),
+    daily: BigInt(usdcToUnits(env.KAPTRA_ARC_DAILY_USDC ?? "1")),
+    allowPayTo: (env.KAPTRA_ARC_ALLOW ?? "").split(",").map((x) => x.trim()).filter(Boolean),
+  }, env.KAPTRA_ARC_BUDGET_FILE ?? (arcKeyFile ? `${arcKeyFile}.budget.json` : join(homedir(), ".kaptra", "arc-budget.json"))),
+}) : undefined;
+const usdcAmount = z.string().regex(/^\d+(\.\d{1,6})?$/, "a USDC amount like 0.05");
+
 server.registerTool("kaptra_fetch_paid", {
-  description: "Fetches a URL, and if the service answers HTTP 402 Payment Required (x402) with a price in KPTR on Kaptra, pays it from the owner's budget and fetches again. Refuses prices above max_kptr. Returns the status, the body (first 20000 characters) and the payment receipt.",
+  description: "Fetches a URL, and if the service answers HTTP 402 Payment Required (x402), pays it and fetches again: in KPTR on Kaptra from the owner's budget, or in USDC on Circle's Arc within the owner's Arc limits (when an Arc key is set). Refuses prices above max_kptr / max_usdc. Returns the status, the body (first 20000 characters) and the payment receipt.",
   inputSchema: {
     url: z.string().url(),
     method: z.enum(["GET", "POST", "PUT", "DELETE", "PATCH"]).optional(),
     body: z.string().max(100_000).optional(),
     content_type: z.string().optional(),
     max_kptr: amount.optional(),
+    max_usdc: usdcAmount.optional(),
+    prefer: z.enum(["kaptra", "arc"]).optional(),
   },
   annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true },
-}, async ({ url, method, body, content_type, max_kptr }) => {
+}, async ({ url, method, body, content_type, max_kptr, max_usdc, prefer }) => {
   try {
     let cap = max_kptr !== undefined ? BigInt(kptrToUkptr(max_kptr)) : x402Max;
     if (maxPayment !== undefined && maxPayment < cap) cap = maxPayment;
-    let paid: { price: string; payTo: string } | undefined;
-    const f = wrapFetch(fetch, await payer(), {
-      maxAmount: { ukptr: cap.toString() },
-      onPayment: ({ requirements: r }) => { paid = { price: `${ukptrToKptr(r.amount)} KPTR`, payTo: r.payTo }; },
+    const payers: X402Payer[] = [];
+    let kaptraErr: unknown;
+    try { payers.push(await payer()); } catch (e) { kaptraErr = e; payerP = undefined; }
+    const maxAmount: Record<string, string> = { ukptr: cap.toString() };
+    if (arcPayer && arcUsdc) {
+      const budgetCap = arcPayer.budget!.limits.perPayment;
+      const u = max_usdc !== undefined ? BigInt(usdcToUnits(max_usdc)) : budgetCap;
+      maxAmount[arcUsdc] = (u < budgetCap ? u : budgetCap).toString();
+      if (prefer === "arc") payers.unshift(arcPayer); else payers.push(arcPayer);
+    }
+    if (!payers.length) throw kaptraErr ?? new Error("no wallet to pay with");
+    let paid: { price: string; payTo: string; network: string } | undefined;
+    const f = wrapFetch(fetch, payers, {
+      maxAmount,
+      onPayment: ({ requirements: r }) => {
+        paid = { price: r.network.startsWith("eip155:") ? `${unitsToUsdc(r.amount)} USDC` : `${ukptrToKptr(r.amount)} KPTR`, payTo: r.payTo, network: r.network };
+      },
     });
     const res = await f(url, { method: method ?? (body ? "POST" : "GET"), body, headers: content_type ? { "content-type": content_type } : undefined });
     const s = readSettlement(res);
     const t = await res.text();
+    const explorer = paid?.network.startsWith("eip155:") && s?.transaction ? `${evmNetworkInfo(paid.network)?.explorer}/tx/${s.transaction}` : undefined;
     return text({
       status: res.status,
-      payment: paid ? { ...paid, tx: s?.transaction, ok: s?.success ?? false } : "none",
+      payment: paid ? { ...paid, tx: s?.transaction, ok: s?.success ?? false, explorer } : "none",
       body: t.length > 20_000 ? t.slice(0, 20_000) + "…" : t,
     });
   } catch (e) {
-    return fail(e instanceof PaymentRefused ? new Error(`not paid: ${e.message}`) : e);
+    return fail(e instanceof PaymentRefused || e instanceof BudgetExceeded ? new Error(`not paid: ${e.message}`) : e);
   }
+});
+
+server.registerTool("kaptra_arc_wallet", {
+  description: "Shows this agent's USDC wallet on Circle's Arc: address, network, USDC balance, the owner's limits (per payment, per day, allowed sellers) and how much is left today. Arc payments go to x402 services that take USDC on Arc.",
+  inputSchema: {},
+  annotations: { readOnlyHint: true },
+}, async () => {
+  try {
+    if (!arcPayer || !arcUsdc) return text({ arc: "off", how_to_enable: "set KAPTRA_ARC_KEY_FILE to a path (a new key is made there) and restart the MCP server" });
+    const b = arcPayer.budget!;
+    const balance = await arcPayer.usdcBalance(arcUsdc).then(unitsToUsdc).catch((e: any) => `unknown (${e?.shortMessage ?? e?.message ?? e})`);
+    return text({
+      network: `${arcInfo?.name ?? "EVM"} (${arcNetwork})`, address: arcPayer.address, usdc_balance: balance,
+      per_payment_limit: `${unitsToUsdc(b.limits.perPayment)} USDC`, daily_limit: `${unitsToUsdc(b.limits.daily)} USDC`,
+      left_today: `${unitsToUsdc(b.left())} USDC`, allowed_sellers: b.limits.allowPayTo?.length ? b.limits.allowPayTo : "any",
+      explorer: arcInfo ? `${arcInfo.explorer}/address/${arcPayer.address}` : undefined,
+      fund_it: arcInfo?.testnet !== false ? "test USDC: https://faucet.circle.com (choose Arc Testnet, paste the address)" : "send USDC on Arc to the address",
+    });
+  } catch (e) { return fail(e); }
 });
 
 server.registerTool("kaptra_balance", {

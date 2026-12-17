@@ -1,6 +1,6 @@
 {
   "name": "kaptra-agent",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Kaptra client for AI agents: pay within an owner's spending grant, pay x402 paywalls, an MCP wallet server, and a keyless MCP helper for chat assistants",
   "type": "module",
   "main": "dist/index.js",

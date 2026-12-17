@@ -4,3 +4,6 @@ export * from "./facilitator.js";
 export * from "./server.js";
 export * from "./client.js";
 export * from "./claims.js";
+export * from "./evm.js";
+export * from "./evm-facilitator.js";
+export * from "./evm-client.js";

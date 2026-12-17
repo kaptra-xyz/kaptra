@@ -1,7 +1,7 @@
 {
   "name": "kaptra-pay",
-  "version": "0.1.1",
-  "description": "Kaptra payments for AI services over HTTP 402 (x402 v2, scheme exact, Cosmos): paywall middleware, facilitator and paying fetch",
+  "version": "0.2.0",
+  "description": "Kaptra payments for AI services over HTTP 402 (x402 v2, scheme exact on Kaptra/Cosmos and USDC on Circle's Arc): paywall middleware, facilitator and paying fetch",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -16,7 +16,8 @@
   },
   "scripts": {
     "build": "tsc",
-    "test": "tsc && node --test dist/*.test.js"
+    "test": "tsc && node --test dist/*.test.js",
+    "e2e:arc": "tsc && npm i --no-save --no-audit --no-fund ganache@7 solc@0.8.28 && node e2e/arc/local.mjs"
   },
   "license": "Apache-2.0",
   "dependencies": {
@@ -26,7 +27,8 @@
     "@cosmjs/stargate": "^0.39.0",
     "@cosmjs/tendermint-rpc": "^0.39.0",
     "@noble/post-quantum": "^0.5.4",
-    "cosmjs-types": "^0.11.0"
+    "cosmjs-types": "^0.11.0",
+    "viem": "^2.58.14"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
@@ -42,7 +44,10 @@
     "x402",
     "payments",
     "ai-agents",
-    "402"
+    "402",
+    "arc",
+    "usdc",
+    "eip-3009"
   ],
   "homepage": "https://kaptra.xyz",
   "engines": {
