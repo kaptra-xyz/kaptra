@@ -1,5 +1,8 @@
 # Kaptra (KPTR)
 
+[![mcptry](https://mcptry.com/badge/xyz.kaptra/wallet)](https://mcptry.com/servers/xyz.kaptra/wallet)
+[![Kaptra agent payments MCP server](https://mcprush.com/badge/kaptra-agent-payments-mcp/card.svg)](https://mcprush.com/to/kaptra-agent-payments-mcp?ref=badge)
+
 Kaptra is a Cosmos SDK blockchain for payments made by AI agents and for the
 economies of independent games. It has a hard supply cap, permissioned
 validators, on-chain spending budgets for agent keys, native HTTP 402 (x402)
