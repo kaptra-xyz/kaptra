@@ -5,7 +5,8 @@
 import { decodeTxRaw } from "@cosmjs/proto-signing";
 import { txHash, exitValue } from "./chain.mjs";
 
-const JOIN_RE = /^arena:join:([A-Za-z0-9][A-Za-z0-9 _.-]{1,23})$/;
+// arena:join:<Name> enters the arena; arena:battle:<Name> also signs up for the Robot Battle
+const JOIN_RE = /^arena:(join|battle):([A-Za-z0-9][A-Za-z0-9 _.-]{1,23})$/;
 const toInt = (s) => { const m = /^(\d+)/.exec(String(s ?? "")); return m ? BigInt(m[1]) : 0n; };
 const denomOfCoin = (s) => String(s ?? "").replace(/^\d+/, "");
 const attrs = (ev) => Object.fromEntries((ev.attributes ?? []).map((a) => [a.key, a.value]));
@@ -69,6 +70,8 @@ export class Feed {
     let h = this.s.lastHeight;
     const to = Math.min(latest, h + limitBlocks);
     for (h = h + 1; h <= to; h++) { await this.block(h); this.s.lastHeight = h; }
+    // the chain time the feed has fully read up to (used to close a battle only after its last block)
+    if (this.s.lastHeight >= latest) this.s.readTime = st.sync_info.latest_block_time;
     return latest - this.s.lastHeight;
   }
 
@@ -87,18 +90,19 @@ export class Feed {
       try { memo = raws[i] ? decodeTxRaw(Buffer.from(raws[i], "base64")).body.memo : ""; } catch { /* not a standard tx */ }
       const signer = (r.events ?? []).filter((e) => e.type === "tx").map((e) => attrs(e).acc_seq).find(Boolean)?.split("/")[0];
       const join = JOIN_RE.exec(memo.trim());
-      if (join && signer) this.join(signer, join[1].trim(), { height, hash, time });
+      if (join && signer) this.join(signer, join[2].trim(), { height, hash, time }, join[1] === "battle");
       const types = new Set((r.events ?? []).map((e) => e.type));
       for (const ev of r.events ?? []) await this.event(ev, { height, hash, time, signer }, types);
     }
   }
 
-  join(addr, name, at) {
+  join(addr, name, at, battle = false) {
     if (this.known.has(addr)) return;
     const taken = new Set([...this.known.values()].map((k) => k.name.toLowerCase()).concat(Object.entries(this.s.joined).filter(([a]) => a !== addr).map(([, j]) => j.name.toLowerCase())));
     if (taken.has(name.toLowerCase())) name = `${name} ${addr.slice(-4)}`;
     const was = this.s.joined[addr];
     this.s.joined[addr] = { name, since: was?.since ?? at.time };
+    if (battle) return this.push({ kind: "battle-join", actor: this.actor(addr), text: was && was.name !== name ? `signed up for the Robot Battle, now as ${name}` : was ? "signed up for the Robot Battle" : `signed up for the Robot Battle as ${name}`, ...at });
     this.push({ kind: "join", actor: this.actor(addr), text: was ? `renamed itself to ${name}` : `entered the arena as ${name}`, ...at });
   }
 
@@ -112,7 +116,7 @@ export class Feed {
         const fee = 2_000_000n; // the launch fee in uusdc (launchpad params); kept simple: USDC launches only
         if (a.quote === "uusdc") row.fees = (BigInt(row.fees) + fee).toString();
         this.s.counts.launches++;
-        return this.push({ kind: "launch", actor: this.actor(a.creator), denom: a.denom, symbol: a.symbol, text: `launched $${a.symbol}`, ...at });
+        return this.push({ kind: "launch", actor: this.actor(a.creator), denom: a.denom, symbol: a.symbol, quoteDenom: a.quote, text: `launched $${a.symbol}`, ...at });
       }
       case "launchpad_buy":
       case "launchpad_sell": {

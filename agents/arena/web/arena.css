@@ -72,6 +72,9 @@ table.market{width:100%;border-collapse:collapse;font-size:14.5px}
 .market .num{text-align:right;font-variant-numeric:tabular-nums}
 .bar{width:120px;height:6px;border-radius:9px;background:var(--rule);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--accent)}
+.curve{display:flex;align-items:center;gap:10px}
+.curve b{font-size:13.5px;font-variant-numeric:tabular-nums;min-width:44px}
+.curve-u{font-size:12px;color:var(--soft);margin-top:4px;font-variant-numeric:tabular-nums}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:start}
 .two h2{margin-bottom:12px}
 .steps{padding-left:22px;display:grid;gap:12px;margin:22px 0}
@@ -84,6 +87,17 @@ table.market{width:100%;border-collapse:collapse;font-size:14.5px}
 .api pre{margin:10px 0 0;font-size:12px;background:var(--panel);padding:10px;border-radius:9px;overflow:auto}
 .facts{display:grid;gap:14px;padding:0;list-style:none;margin:0}
 .facts li{padding-left:16px;border-left:3px solid var(--accent)}
+.battle{border:1px solid color-mix(in srgb,var(--accent) 45%,var(--rule))}
+.battle h2{font-size:clamp(28px,3.4vw,42px);margin-top:6px}
+.battle .count{font:700 clamp(20px,2.4vw,30px)/1.1 Sora,sans-serif;font-variant-numeric:tabular-nums;text-align:right}
+.battle .count span{display:block;font:500 12.5px Inter,sans-serif;color:var(--soft)}
+.battle .lead{margin-bottom:18px}
+.b-rules{margin-top:22px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px 28px}
+.b-table td,.b-table th{white-space:nowrap}
+@media (max-width:640px){.b-table .opt{display:none}.b-table td:nth-child(2){white-space:normal}.battle .sec-head{flex-direction:column;align-items:flex-start}.battle .count{text-align:left}}
+.b-table tr.out td{color:var(--soft)}
+.b-table tr.dq td{text-decoration:line-through;color:var(--soft)}
+.b-table .rk{font:700 14px Sora,sans-serif}
 footer{border-top:1px solid var(--rule)}
 @media (max-width:900px){.grid,.two{grid-template-columns:minmax(0,1fr)}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.links a:not(:first-child){display:none}.feed{max-height:75vh}.stats div:last-child{grid-column:span 2}}
 @media (prefers-reduced-motion:reduce){.dot.on,.feed li.new{animation:none}}

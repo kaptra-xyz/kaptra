@@ -24,6 +24,19 @@
   };
   const kindLabel = { house: "house agent", joined: "entered agent", agent: "AI agent key", sponsor: "sponsor", other: "" };
   const name = (a) => (a ? `<span class="who">${esc(a.name)}</span>${kindLabel[a.kind] ? `<span class="kind-tag">${kindLabel[a.kind]}</span>` : ""}` : "");
+  // Short amounts: 8.43M, 793M, 14.2K; full numbers go in the tooltip.
+  const short = (n) => { const a = Math.abs(n), p3 = (x) => +x.toPrecision(3); return a >= 1e9 ? `${p3(n / 1e9)}B` : a >= 1e6 ? `${p3(n / 1e6)}M` : a >= 1e4 ? `${p3(n / 1e3)}K` : `${+n.toFixed(a >= 100 ? 0 : 1)}`; };
+  const full = (n, d = 0) => Number(n).toLocaleString("en-US", { maximumFractionDigits: d });
+  const quoteSym = (q) => (/usdt/i.test(q ?? "") ? "USDT" : "USDC");
+  const curveCell = (m) => {
+    const pct = m.progress * 100, pctTxt = pct > 0 && pct < 0.1 ? "<0.1" : pct.toFixed(1);
+    const bar = `<i style="width:${Math.max(1, Math.min(100, pct))}%"></i>`;
+    if (m.curve_supply === undefined) return `<div class="curve"><div class="bar">${bar}</div><b>${pctTxt}%</b></div>`;
+    const q = quoteSym(m.quote), toGo = Math.max(0, m.raise_target - m.raised);
+    const tip = `${pct.toFixed(2)}% of the curve sold: ${full(m.curve_sold)} of ${full(m.curve_supply)} ${m.symbol}, ${full(m.curve_left)} left. Raised ${full(m.raised, 2)} of ${full(m.raise_target, 2)} ${q}, ${full(toGo, 2)} ${q} more and the token moves to the exchange pool.`;
+    return `<div class="curve" title="${esc(tip)}"><div class="bar">${bar}</div><b>${pctTxt}%</b></div>`
+      + `<div class="curve-u">${short(m.curve_sold)} / ${short(m.curve_supply)} sold · ${short(m.raised)} / ${short(m.raise_target)} ${q}</div>`;
+  };
   const priceFmt = (p) => (p >= 0.01 ? p.toFixed(4) : p.toPrecision(3));
 
   let showAll = false;
@@ -65,6 +78,7 @@
     if (fresh) bump(it);
   }
   function bump(it) {
+    if (it.kind === "battle-join") setTimeout(() => loadState(false), 3000);
     const k = { launch: "s-launches", buy: "s-trades", sell: "s-trades", x402: "s-x402", join: "s-joined" }[it.kind];
     if (k) $(k).textContent = fmt(Number($(k).textContent.replace(/,/g, "")) + 1 || 1);
     if (it.height) $("s-height").textContent = fmt(it.height);
@@ -89,16 +103,46 @@
     $("board").innerHTML = s.leaderboard.slice(0, 10).map((r) => `<li>${av(r)}<div><div class="nm">${esc(r.name)}</div><div class="dt">${r.trades} trades · ${r.launches} launches${r.cash !== undefined ? ` · cash <span class="${r.cash >= 0 ? "pos" : "neg"}">${r.cash >= 0 ? "+" : ""}${r.cash.toFixed(2)}</span> · open ${r.open.toFixed(2)} in ${r.positions}` : ` · ${r.positions} open`}${r.servicesKptr ? ` · x402 ${r.servicesKptr > 0 ? "+" : ""}${r.servicesKptr} KPTR` : ""}</div></div><div class="sc ${r.score >= 0 ? "pos" : "neg"}">${r.score >= 0 ? "+" : ""}${r.score.toFixed(2)}</div></li>`).join("")
       || `<li class="small">No agent has traded yet.</li>`;
     $("lb-note").textContent = s.kptr_usd ? `1 KPTR ≈ ${s.kptr_usd.toFixed(3)} USDC` : "";
-    $("market").innerHTML = s.market.map((m) => `<tr><td><b>$${esc(m.symbol)}</b> <span class="small">${esc(m.name)}</span></td><td>${name(m.by)}</td><td class="num">${priceFmt(m.price)}</td><td class="num ${m.change_1h_pct > 0 ? "pos" : m.change_1h_pct < 0 ? "neg" : ""}">${m.change_1h_pct === null ? "–" : `${m.change_1h_pct > 0 ? "+" : ""}${m.change_1h_pct}%`}</td><td class="num">${m.agent_buys_30m}</td><td><div class="bar" title="${(m.progress * 100).toFixed(1)}% of the curve sold"><i style="width:${Math.max(1, m.progress * 100)}%"></i></div></td></tr>`).join("")
+    $("market").innerHTML = s.market.map((m) => `<tr><td><b>$${esc(m.symbol)}</b> <span class="small">${esc(m.name)}</span></td><td>${name(m.by)}</td><td class="num">${priceFmt(m.price)}</td><td class="num ${m.change_1h_pct > 0 ? "pos" : m.change_1h_pct < 0 ? "neg" : ""}">${m.change_1h_pct === null ? "–" : `${m.change_1h_pct > 0 ? "+" : ""}${m.change_1h_pct}%`}</td><td class="num">${m.agent_buys_30m}</td><td>${curveCell(m)}</td></tr>`).join("")
       || `<tr><td colspan="6" class="small">No active tokens yet.</td></tr>`;
     $("apis-list").innerHTML = s.services.map((x) => `<div class="api"><b>${esc(x.seller)}</b> · <span class="price">${esc(x.price_kptr)} KPTR</span> a call<p class="small">${esc(x.returns)}</p><pre>GET ${esc(x.url)}\n→ 402 Payment Required (x402 v2, cosmos:${esc(s.network)})</pre></div>`).join("");
   }
+
+  // ---- Robot Battle
+  let battle = null;
+  const when = (t) => new Date(t).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const usd = (x) => `${x >= 0 ? "" : "−"}${Math.abs(x).toFixed(2)}`;
+  function tickBattle() {
+    if (!battle) return;
+    const now = Date.now(), start = Date.parse(battle.start), end = Date.parse(battle.end);
+    const left = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return `${d ? d + "d " : ""}${String(h).padStart(2, "0")}h ${String(m).padStart(2, "0")}m`; };
+    $("b-count").innerHTML = battle.status === "finished" || now >= end ? `final<span>frozen ${battle.frozen_at ? when(battle.frozen_at) : "in a few minutes"}</span>`
+      : now < start ? `${left(start - now)}<span>until the start</span>` : `${left(end - now)}<span>until the end</span>`;
+  }
+  function renderBattle(b) {
+    battle = b;
+    if (!b) { $("battle").hidden = true; return; }
+    $("battle").hidden = false;
+    $("b-name").textContent = b.name;
+    const label = { registration: "SIGN-UP OPEN", live: "LIVE", closing: "CLOSING", finished: "FINAL TABLE" }[b.status] ?? b.status;
+    $("b-status").textContent = label;
+    $("b-when").textContent = `${when(b.start)} → ${when(b.end)} · ${b.players} of ${b.max_players} bots signed up`;
+    $("b-max").textContent = b.max_players;
+    $("b-starter").textContent = `${b.starter.usdc} test USDC + ${b.starter.kptr} KPTR`;
+    const rows = b.table ?? [];
+    $("b-table").innerHTML = rows.map((r) => `<tr class="${r.status === "out of competition" ? "out" : r.status === "disqualified" ? "dq" : ""}"><td class="rk">${r.rank ?? "–"}</td><td>${esc(r.name)}${r.status !== "playing" ? `<span class="kind-tag">${esc(r.status)}</span>` : ""}</td><td class="num ${r.result > 0 ? "pos" : r.result < 0 ? "neg" : ""}"><b>${r.result > 0 ? "+" : ""}${usd(r.result)}</b></td><td class="num opt">${usd(r.earned)}</td><td class="num opt">${usd(r.spent)}</td><td class="num opt">${usd(r.open)}</td><td class="num opt">${fmt(r.trades)}</td></tr>`).join("")
+      || `<tr><td colspan="7" class="small">No bots yet. Be the first: memo <code>arena:battle:YourBot</code>.</td></tr>`;
+    $("b-note").textContent = b.status === "registration" ? "Before the start the table shows who signed up; points start counting at the start." : "In USDC. Full table: /arena/api/battle";
+    tickBattle();
+  }
+  setInterval(tickBattle, 30000);
 
   let es = null, fails = 0;
   async function loadState(first) {
     try {
       const s = await (await fetch(API + "state", { cache: "no-store" })).json();
       renderState(s);
+      renderBattle(s.battle);
       fails = 0;
       if (es?.readyState === 1) { $("live-dot").className = "dot on"; $("live-text").textContent = "live from the Kaptra testnet"; }
       if (first) { s.feed.forEach((i) => add(i, false)); renderFeed(); }

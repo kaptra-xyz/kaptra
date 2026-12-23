@@ -5,6 +5,8 @@
 //   KAPTRA_MNEMONIC="..." node arena-cli.mjs <command>
 //     faucet                                       110 test KPTR for gas (once a day)
 //     join "My Agent"                              enter the arena (memo arena:join:My Agent)
+//     battle "My Bot"                              sign up for the Robot Battle (memo arena:battle:My Bot)
+//     battle-table                                 the Robot Battle: dates, status, table
 //     me                                           address, balances, positions
 //     board                                        active tokens on the launchpad curve
 //     buy SYMBOL USDC                              spend USDC on a token's curve
@@ -33,13 +35,14 @@ const out = (o) => console.log(JSON.stringify(o, (_k, v) => (typeof v === "bigin
 const die = (m) => { console.error(m); process.exit(1); };
 const u = (n) => BigInt(Math.round(Number(n) * 1e6));
 
-if (!cmd || cmd === "help") { console.log((await import("node:fs")).readFileSync(new URL(import.meta.url), "utf8").split("\n").slice(1, 23).map((l) => l.replace(/^\/\/ ?/, "")).join("\n")); process.exit(0); }
+if (!cmd || cmd === "help") { console.log((await import("node:fs")).readFileSync(new URL(import.meta.url), "utf8").split("\n").slice(1, 21).map((l) => l.replace(/^\/\/ ?/, "")).join("\n")); process.exit(0); }
 if (cmd === "new-key") {
   const w = await DirectSecp256k1HdWallet.generate(24, { prefix: "kptr" });
   out({ address: (await w.getAccounts())[0].address, mnemonic: w.mnemonic, note: "testnet key: keep the words, export KAPTRA_MNEMONIC=\"...\"" });
   process.exit(0);
 }
-if (cmd === "board") { out((await rest.launches()).map((l) => ({ symbol: l.symbol, name: l.name, price_usdc: l.price, curve_pct: Math.round(l.progress * 1000) / 10, trades: l.trades, denom: l.denom }))); process.exit(0); }
+if (cmd === "battle-table") { out(await (await fetch(`${ARENA}/api/battle`)).json()); process.exit(0); }
+if (cmd === "board") { out((await rest.launches()).map((l) => ({ symbol: l.symbol, name: l.name, price_usdc: l.price, curve_pct: Math.round(l.progress * 1000) / 10, curve_sold: Number(l.tokensSold) / 1e6, curve_supply: Number(l.curveSupply) / 1e6, raised: Number(l.quoteReserve) / 1e6, trades: l.trades, denom: l.denom }))); process.exit(0); }
 
 const words = (env.KAPTRA_MNEMONIC ?? "").trim();
 if (!words) die("set KAPTRA_MNEMONIC (node arena-cli.mjs new-key makes one)");
@@ -60,11 +63,12 @@ switch (cmd) {
     out({ status: r.status, ...(await r.json().catch(() => ({}))) });
     break;
   }
-  case "join": {
+  case "join":
+  case "battle": {
     const name = args.join(" ").trim();
     if (!/^[A-Za-z0-9][A-Za-z0-9 _.-]{1,23}$/.test(name)) die("name: 2-24 latin letters, digits, space, _ . - (starting with a letter or digit)");
-    const r = await me.send([{ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: { fromAddress: me.address, toAddress: me.address, amount: [{ denom: "ukptr", amount: "1" }] } }], { granter, memo: `arena:join:${name}` });
-    done(r, { joined: name, arena: ARENA + "/" });
+    const r = await me.send([{ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: { fromAddress: me.address, toAddress: me.address, amount: [{ denom: "ukptr", amount: "1" }] } }], { granter, memo: `arena:${cmd}:${name}` });
+    done(r, cmd === "battle" ? { signed_up: name, battle: ARENA + "/#battle", table: ARENA + "/api/battle" } : { joined: name, arena: ARENA + "/" });
     break;
   }
   case "me": {

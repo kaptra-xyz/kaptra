@@ -110,3 +110,63 @@ test("x402 between outsiders (the pay.kaptra.xyz demo) stays off the board and t
   assert.equal(f.leaderboard(0.1).filter((r) => r.kind === "agent").length, 0, "an agent key that never traded is not on the board");
   assert.deepEqual(f.s.items.filter(Feed.agentish).map((i) => i.kind), ["x402"]);
 });
+
+test("Robot Battle: sign-up, window, out of competition, frozen table", async () => {
+  const { Battle } = await import("../lib/battle.mjs");
+  const f = feed();
+  const start = Date.now() - 3600_000, end = Date.now() + 3600_000;
+  const b = new Battle({ state: f.s, actor: (a) => f.actor(a),
+    cfg: { id: "t", name: "Test Battle", start: new Date(start).toISOString(), end: new Date(end).toISOString(), usdc: 100, kptr: 5, max: 2, dq: [] } });
+  f.on((it, type) => { if (type === "update") return; if (it.kind === "battle-join") it.reg = b.register(it); b.onItem(it); });
+  const before = { height: 1, hash: "B0", time: new Date(start - 60_000).toISOString() };
+  const during = { height: 2, hash: "B1", time: new Date().toISOString() };
+  // tokens bought before the start do not count, even when sold during the battle
+  await f.event(ev("launchpad_buy", { denom: D, buyer: OUT, tokens: "1000000000", quote: "10000000uusdc", price: "0.00001" }), before);
+  f.join(OUT, "Robo", during, true);
+  assert.equal(f.s.items.at(-1).kind, "battle-join");
+  assert.equal(f.s.items.at(-1).reg, "new");
+  f.join(OUT, "Robo", during, true);
+  assert.equal(f.s.items.at(-1).reg, "already");
+  await f.event(ev("launchpad_sell", { denom: D, seller: OUT, tokens: "1000000000", quote: "12000000uusdc", price: "0.000012" }), during);
+  await f.event(ev("launchpad_buy", { denom: D, buyer: OUT, tokens: "500000000", quote: "5000000uusdc", price: "0.00001" }), during);
+  await f.event(ev("launchpad_sell", { denom: D, seller: OUT, tokens: "250000000", quote: "3000000uusdc", price: "0.000012" }), during);
+  await f.event(ev("launchpad_buy", { denom: D, buyer: HOUSE, tokens: "100000000", quote: "1000000uusdc", price: "0.00001" }), during);
+  await f.event(ev("invoice_paid", { merchant: HOUSE, invoice_id: "i", payer: "kptr1own", agent: OUT, amount: "1000000ukptr" }), during);
+  // a stranger who did not sign up is not on the table
+  await f.event(ev("launchpad_buy", { denom: D, buyer: "kptr1stranger", tokens: "1", quote: "1uusdc", price: "1" }), during);
+  const rows = b.table(0.5, {}, { [D]: 0.000012 });
+  const robo = rows.find((r) => r.address === OUT), max = rows.find((r) => r.address === HOUSE);
+  assert.equal(rows.length, 2);
+  assert.equal(robo.rank, 1);
+  assert.equal(max.rank, null);
+  assert.equal(max.status, "out of competition");
+  assert.equal(robo.trades, 2, "the sale of pre-battle tokens is not a battle trade");
+  assert.equal(robo.earned, 3);
+  assert.equal(robo.spent, 5.5, "5 USDC buy + 1 KPTR x402 at 0.5");
+  assert.ok(Math.abs(robo.open - 250 * 0.000012 * 0.99) < 1e-4);
+  assert.ok(Math.abs(robo.result - (3 - 5.5 + robo.open)) < 1e-4);
+  assert.equal(max.earned, 0.5, "x402 income at the KPTR price");
+  // full after two players; late moves do not count; freeze
+  f.join("kptr1two", "Two", during, true);
+  f.join("kptr1three", "Three", during, true);
+  assert.equal(f.s.items.at(-1).reg, "full");
+  assert.equal(b.maybeFinish(new Date().toISOString(), 0.5, {}, {}), false, "not before the end");
+  b.cfg.endMs = Date.now() - 1000;
+  assert.equal(b.status(), "closing");
+  assert.equal(b.maybeFinish(new Date(start).toISOString(), 0.5, {}, {}), false, "not before the feed has read past the end");
+  assert.equal(b.maybeFinish(new Date().toISOString(), 0.5, {}, { [D]: 0.000012 }), true);
+  assert.equal(b.status(), "finished");
+  const frozen = JSON.stringify(b.table());
+  await f.event(ev("launchpad_buy", { denom: D, buyer: OUT, tokens: "1", quote: "9000000uusdc", price: "1" }), { height: 9, hash: "Z", time: new Date().toISOString() });
+  assert.equal(JSON.stringify(b.table()), frozen);
+});
+
+test("the memo arena:battle:<Name> signs up from a block", async () => {
+  const f = feed();
+  const got = [];
+  f.on((it) => got.push(it));
+  f.join(OUT, "Bot One", { height: 1, hash: "X", time: new Date().toISOString() }, true);
+  assert.equal(got[0].kind, "battle-join");
+  assert.equal(f.actor(OUT).kind, "joined");
+  assert.ok(Feed.agentish(got[0]));
+});

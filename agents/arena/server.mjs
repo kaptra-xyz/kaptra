@@ -8,6 +8,7 @@
 //   GET /arena/api/state            agents, leaderboard, market, counters, recent feed
 //   GET /arena/api/feed?after=SEQ   feed items after a sequence number (&all=1: humans too)
 //   GET /arena/api/stream           the same as Server-Sent Events
+//   GET /arena/api/battle           the Robot Battle: dates, rules, sign-ups, table (frozen when over)
 //   GET /arena/api/svc/otto/hotlist paid API of Oracle Otto (x402, 0.01 KPTR)
 //   GET /arena/api/svc/lux/fresh    paid API of Launcher Lux (x402, 0.005 KPTR)
 //
@@ -18,6 +19,9 @@
 //   ARENA_DAILY_USDC (400)  ARENA_DAILY_KPTR (2)  ARENA_MAX_TRADE_USDC (40)  ARENA_TICK_SEC (120)  ARENA_LAUNCH_EVERY_MIN (180)
 //   ARENA_MIN_GAP_SEC (8)  ARENA_GAS_KPTR (20)  ARENA_BACKFILL_BLOCKS (2000)
 //   ARENA_JOIN_GIFT_USDC (10)  ARENA_JOIN_GIFTS_PER_DAY (50)   starter test USDC for a newly joined agent, once per address
+//   ARENA_BATTLE_ID (battle-1)  ARENA_BATTLE_NAME (Robot Battle #1)  ARENA_BATTLE_START / ARENA_BATTLE_END (ISO, UTC)
+//   ARENA_BATTLE_USDC (100)  ARENA_BATTLE_KPTR (5)  ARENA_BATTLE_MAX (100)  ARENA_BATTLE_DQ (disqualified addresses, comma)
+//   ARENA_BATTLE=off turns the battle off
 //   ANTHROPIC_API_KEY (optional: Claude decides)  ARENA_MODEL (claude-opus-5-5)  ARENA_LLM_MAX_CALLS_DAY (300)
 import { createServer } from "node:http";
 import { readFileSync, writeFileSync, renameSync, existsSync } from "node:fs";
@@ -28,6 +32,7 @@ import { Rest, Signer, addressOf, USDC } from "./lib/chain.mjs";
 import { Feed } from "./lib/feed.mjs";
 import { HOUSE, SERVICES, HouseAgent, ensureBudgets } from "./lib/house.mjs";
 import { Brain } from "./lib/brain.mjs";
+import { Battle } from "./lib/battle.mjs";
 
 const env = process.env;
 const num = (k, d) => (env[k] !== undefined && env[k] !== "" ? Number(env[k]) : d);
@@ -120,6 +125,53 @@ async function giveStarter(item) {
 }
 feed.on((item) => { if (item.kind === "join" && item.actor?.kind === "joined") giveStarter(item); });
 
+// ---- Robot Battle: a timed tournament with its own table
+const battle = env.ARENA_BATTLE === "off" ? null : new Battle({
+  state, actor: (a) => feed.actor(a),
+  cfg: {
+    id: env.ARENA_BATTLE_ID || "battle-1", name: env.ARENA_BATTLE_NAME || "Robot Battle #1",
+    start: env.ARENA_BATTLE_START || "2026-12-28T16:00:00Z", end: env.ARENA_BATTLE_END || "2027-01-04T16:00:00Z",
+    usdc: num("ARENA_BATTLE_USDC", 100), kptr: num("ARENA_BATTLE_KPTR", 5), max: num("ARENA_BATTLE_MAX", 100),
+    dq: (env.ARENA_BATTLE_DQ ?? "").split(",").map((x) => x.trim()).filter(Boolean),
+  },
+});
+const banker = battle && OWNER ? (sponsor ?? await Signer.open(rpc, ownerWords)) : null;
+async function battleStarter(item) {
+  const addr = item.actor.address, c = battle.cfg;
+  if (!banker || Date.now() - Date.parse(item.time) > 15 * 60000) return; // not for sign-ups replayed after a long stop
+  const amount = [{ denom: USDC, amount: String(Math.round(c.usdc * 1e6)) }, { denom: "ukptr", amount: String(Math.round(c.kptr * 1e6)) }].filter((x) => x.amount !== "0");
+  if (!amount.length) return;
+  for (let i = 0; i < 2; i++) {
+    try {
+      const r = await banker.send([{ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: { fromAddress: OWNER, toAddress: addr, amount } }], { memo: `arena: ${c.name} starter for ${item.actor.name}` });
+      battle.starterSent(addr, r.transactionHash); save();
+      return log(`battle starter: ${c.usdc} USDC + ${c.kptr} KPTR to ${item.actor.name} ${addr} (tx ${r.transactionHash})`);
+    } catch (e) { log(`battle starter to ${addr}: ${e.message}`); await new Promise((r) => setTimeout(r, 6000)); }
+  }
+}
+if (battle) feed.on((item, type) => {
+  if (type === "update") return;
+  if (item.kind === "battle-join") {
+    const r = battle.register(item);
+    if (r === "new") battleStarter(item); else log(`battle sign-up ${item.actor?.address}: ${r}`);
+  }
+  battle.onItem(item);
+});
+// Curve in units: tokens sold of the curve supply and quote raised of what the
+// whole curve brings in (constant product x*y=k on virtual reserves:
+// target = vq*vt/(vt-curve) - vq). Tokens and quote both have 6 decimals.
+const MICRO = 1e6;
+function curveUnits(l) {
+  const vt = l.virtualTokens, vq = l.virtualQuote, cs = l.curveSupply;
+  const target = vt > cs && cs > 0n ? (vq * vt) / (vt - cs) - vq : 0n;
+  return {
+    curve_sold: Number(l.tokensSold) / MICRO, curve_supply: Number(cs) / MICRO, curve_left: Number(cs - l.tokensSold) / MICRO,
+    raised: Number(l.quoteReserve) / MICRO, raise_target: Number(target) / MICRO, quote: l.quote,
+  };
+}
+const curvesNow = () => Object.fromEntries(marketCache.list.map((l) => [l.denom, l]));
+const battleView = (limit) => battle?.summary(kptrUsd, curvesNow(), state.prices ?? {}, limit) ?? null;
+
 // ---- the agents' paid APIs (x402 on Kaptra, settled by the facilitator)
 const facilitator = new HttpFacilitator(env.KAPTRA_FACILITATOR ?? "http://127.0.0.1:4020");
 const services = {};
@@ -147,9 +199,10 @@ function snapshot() {
     network: chainId, height, behind, brain: brain.mode, join_gift_usdc: sponsor ? gift.usdc : 0, kptr_usd: kptrUsd, counts: state.counts, joined: Object.keys(state.joined ?? {}).length,
     agents: agents.map((a) => ({ id: a.id, name: a.name, style: a.style, color: a.color, bio: a.bio, address: a.address, last_thought: a.lastThought, last_action: a.lastAction })),
     leaderboard: feed.leaderboard(kptrUsd, Object.fromEntries(marketCache.list.map((l) => [l.denom, l]))).slice(0, 20),
-    market: marketCache.list.slice(0, 20).map((l) => ({ symbol: l.symbol, name: l.name, denom: l.denom, price: l.price, progress: l.progress, trades: l.trades, by: feed.actor(l.creator), agent_buys_30m: l.buys30, change_1h_pct: l.change1h })),
+    market: marketCache.list.slice(0, 20).map((l) => ({ symbol: l.symbol, name: l.name, denom: l.denom, price: l.price, progress: l.progress, ...curveUnits(l), trades: l.trades, by: feed.actor(l.creator), agent_buys_30m: l.buys30, change_1h_pct: l.change1h })),
     services: Object.entries(SERVICES).filter(([id]) => services[id]).map(([id, s]) => ({ id, seller: byId[s.seller].name, address: byId[s.seller].address, price_kptr: s.price, returns: s.what, url: `${publicUrl}/api/svc/${id}` })),
     feed: (state.items ?? []).filter(Feed.agentish).slice(-60).map(publicItem),
+    battle: battleView(20),
   };
 }
 const send = (res, code, o) => {
@@ -173,6 +226,7 @@ const server = createServer(async (req, res) => {
     if (req.method !== "GET") return send(res, 405, { error: "GET only" });
     if (path === "/health") return send(res, 200, { ok: true, height, behind });
     if (path === "/state") return send(res, 200, snapshot());
+    if (path === "/battle") return battle ? send(res, 200, battleView(500)) : send(res, 404, { error: "no battle on this server" });
     if (path === "/feed") {
       const after = Number(u.searchParams.get("after") ?? 0), all = u.searchParams.get("all") === "1";
       return send(res, 200, { items: (state.items ?? []).filter((i) => i.seq > after && (all || Feed.agentish(i))).slice(-200).map(publicItem) });
@@ -215,6 +269,9 @@ chainId = await reader.chainId();
 server.listen(Number(port), host, () => log(`arena on http://${host}:${port}/arena  network ${chainId}  brain ${brain.mode}  house agents ${agents.length}${OWNER ? `  sponsor ${OWNER}` : ""}`));
 indexLoop();
 setInterval(save, 30_000).unref();
+if (battle) setInterval(() => {
+  if (behind === 0 && battle.maybeFinish(state.readTime, kptrUsd, curvesNow(), state.prices ?? {})) { save(); log(`${battle.cfg.name} is over: table frozen`); }
+}, 60_000).unref();
 setInterval(() => { rest.kptrUsd().then((p) => { kptrUsd = p; }); market().catch(() => {}); }, 30_000).unref();
 rest.kptrUsd().then((p) => { kptrUsd = p; });
 market().catch((e) => log("market:", e.message));

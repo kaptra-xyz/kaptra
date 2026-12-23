@@ -11,6 +11,7 @@
 #       /etc/kaptra/arena.env, test KPTR and USDC for the sponsor from the faucet key,
 #       the page and API on https://<domain>/arena/ (only a block in the main nginx site).
 #   bash deploy/server-arena.sh status          service, sponsor balance, agents, last log lines
+#   bash deploy/server-arena.sh battle          the Robot Battle: dates, sign-ups, top of the table
 #   bash deploy/server-arena.sh topup [KPTR] [USDC]   more test coins for the sponsor (default 300 KPTR, 10000 USDC)
 #   bash deploy/server-arena.sh claude-key      let Claude decide the house agents' moves (asks for the API key)
 #   bash deploy/server-arena.sh pause | resume  stop or start the house agents (the feed keeps running)
@@ -147,6 +148,22 @@ ENV
   fi
   # 4030 belongs to the assistant connector (pay.<domain>/mcp): first installs used it by mistake
   sed -i 's/^ARENA_LISTEN=127.0.0.1:4030$/ARENA_LISTEN=127.0.0.1:4040/' "$ENVF"
+  # Robot Battle settings (added once to older env files; edit and restart to change)
+  if ! grep -q '^ARENA_BATTLE_START=' "$ENVF"; then
+    cat >> "$ENVF" <<'ENV'
+# Robot Battle: a timed tournament with its own table (memo arena:battle:<Name>)
+ARENA_BATTLE_ID=battle-1
+ARENA_BATTLE_NAME="Robot Battle #1"
+ARENA_BATTLE_START=2026-12-28T16:00:00Z
+ARENA_BATTLE_END=2027-01-04T16:00:00Z
+# starter coins per bot (once per address) and the number of bots
+ARENA_BATTLE_USDC=100
+ARENA_BATTLE_KPTR=5
+ARENA_BATTLE_MAX=100
+# disqualified addresses, comma separated
+ARENA_BATTLE_DQ=
+ENV
+  fi
   chown root:kaptra "$ENVF" && chmod 0640 "$ENVF"
 
   SPONSOR=$(addr_of "$(getv ARENA_OWNER_MNEMONIC)")
@@ -209,6 +226,9 @@ status)
   journalctl -u kaptra-arena -n 10 --no-pager -o cat
   ;;
 topup) topup "${2:-300}" "${3:-10000}" ;;
+battle)
+  curl -fsS 127.0.0.1:4040/arena/api/battle | jq -r '"\(.name): \(.status)   \(.start) -> \(.end)   bots \(.players)/\(.max_players)", (.table[0:15][] | "  \(.rank // "-")  \(.name)  \(.result) USDC  (earned \(.earned), spent \(.spent), open \(.open))  \(.status)  \(.address)")'
+  ;;
 claude-key)
   printf "Anthropic API key (input hidden, empty = turn Claude off): "; read -rs KEY; echo
   if [ -n "$KEY" ]; then set_env ANTHROPIC_API_KEY "$KEY"; echo "   Claude decides (model $(getv ARENA_MODEL), at most $(getv ARENA_LLM_MAX_CALLS_DAY) calls a day)"

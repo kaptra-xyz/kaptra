@@ -74,7 +74,7 @@ export class Rest {
     return (j.launches ?? []).map((v) => ({
       denom: v.launch.denom, creator: v.launch.creator, quote: v.launch.quote_denom, symbol: v.symbol, name: v.name,
       price: Number(v.price), progress: Number(v.progress), marketCap: Number(v.market_cap), trades: Number(v.launch.trades ?? 0),
-      tokensSold: BigInt(v.launch.tokens_sold ?? "0"), virtualQuote: BigInt(v.launch.virtual_quote ?? "0"), virtualTokens: BigInt(v.launch.virtual_tokens ?? "0"),
+      tokensSold: BigInt(v.launch.tokens_sold ?? "0"), curveSupply: BigInt(v.launch.curve_supply ?? "0"), virtualQuote: BigInt(v.launch.virtual_quote ?? "0"), virtualTokens: BigInt(v.launch.virtual_tokens ?? "0"),
       quoteReserve: BigInt(v.launch.quote_reserve ?? "0"), createdHeight: Number(v.launch.created_height ?? 0), graduated: !!v.launch.graduated,
     }));
   }
