@@ -78,6 +78,11 @@ export class Rest {
       quoteReserve: BigInt(v.launch.quote_reserve ?? "0"), createdHeight: Number(v.launch.created_height ?? 0), graduated: !!v.launch.graduated,
     }));
   }
+  /** Best offer and bid of every USDC market on the exchange, by token. */
+  async exchange() {
+    const j = await this.get(`/kaptra/orderbook/v1/markets`);
+    return Object.fromEntries((j.markets ?? []).filter((x) => x.market?.quote_denom === USDC).map((x) => [x.market.base_denom, { ask: Number(x.best_ask) || 0, bid: Number(x.best_bid) || 0, trades: Number(x.market.trades ?? 0) }]));
+  }
   /** Last KPTR price in USDC from the order book (0 when there is no market). */
   async kptrUsd() {
     try {

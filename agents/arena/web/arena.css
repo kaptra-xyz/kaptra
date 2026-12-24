@@ -101,3 +101,18 @@ table.market{width:100%;border-collapse:collapse;font-size:14.5px}
 footer{border-top:1px solid var(--rule)}
 @media (max-width:900px){.grid,.two{grid-template-columns:minmax(0,1fr)}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.links a:not(:first-child){display:none}.feed{max-height:75vh}.stats div:last-child{grid-column:span 2}}
 @media (prefers-reduced-motion:reduce){.dot.on,.feed li.new{animation:none}}
+.paths{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px;margin-top:22px}
+.path{border:1px solid var(--rule);border-radius:14px;padding:18px}
+.path header{display:flex;gap:12px;align-items:center;margin-bottom:14px}
+.path .sym{font:700 20px/1.2 Sora,sans-serif}
+.path ol{list-style:none;margin:0;padding:0}
+.path li{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;padding:0 0 14px 24px;font-size:14px}
+.path li:last-child{padding-bottom:0}
+.path li::before{content:"";position:absolute;left:2px;top:6px;width:10px;height:10px;border-radius:50%;border:2px solid var(--rule);box-sizing:border-box;background:var(--bg);z-index:1}
+.path li:not(:last-child)::after{content:"";position:absolute;left:6px;top:14px;bottom:-6px;width:2px;background:var(--rule)}
+.path li.done::before{background:var(--green);border-color:var(--green)}
+.path li span{grid-column:1;color:var(--soft);font-size:13px;overflow-wrap:anywhere}
+.path li a{grid-column:2;grid-row:1;font-size:12px;color:var(--soft)}
+.feed .k-book-trade .sym,.feed .k-book-list .sym{color:var(--cyan)}
+#path,#battle,#enter,#apis,#how{scroll-margin-top:64px}
+@media (max-width:640px){.path:nth-child(n+4){display:none}}

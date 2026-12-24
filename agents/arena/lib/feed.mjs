@@ -9,6 +9,9 @@ import { txHash, exitValue } from "./chain.mjs";
 const JOIN_RE = /^arena:(join|battle):([A-Za-z0-9][A-Za-z0-9 _.-]{1,23})$/;
 const toInt = (s) => { const m = /^(\d+)/.exec(String(s ?? "")); return m ? BigInt(m[1]) : 0n; };
 const denomOfCoin = (s) => String(s ?? "").replace(/^\d+/, "");
+/** Kinds of players: house agents, bots that entered, keys with an x/agent budget. */
+const AGENTS = new Set(["house", "joined", "agent"]);
+const creatorOf = (denom) => denom.split("/")[1] ?? "";
 const attrs = (ev) => Object.fromEntries((ev.attributes ?? []).map((a) => [a.key, a.value]));
 
 export class Feed {
@@ -22,7 +25,8 @@ export class Feed {
   constructor(o) {
     this.rest = o.rest; this.isAgentKey = o.isAgentKey; this.known = o.known; this.s = o.state;
     this.s.items ??= []; this.s.ledger ??= {}; this.s.joined ??= {}; this.s.symbols ??= {}; this.s.agentKeys ??= {};
-    this.s.prices ??= {}; this.s.counts ??= { launches: 0, buys: 0, sells: 0, x402: 0, budget: 0, tokens: 0 };
+    this.s.prices ??= {}; this.s.quotes ??= {}; this.s.counts ??= { launches: 0, buys: 0, sells: 0, x402: 0, budget: 0, tokens: 0 };
+    this.s.counts.book ??= 0; this.s.paths ??= {}; // token -> its way from the owner's budget to trades with other bots
     this.listeners = new Set();
     this.thoughts = new Map(); // tx hash -> { reason, brain }
     this.maxItems = o.maxItems ?? 1500;
@@ -60,6 +64,46 @@ export class Feed {
   /** The ledger row of an address (created on first use). */
   row(addr) {
     return (this.s.ledger[addr] ??= { spent: "0", received: "0", fees: "0", launches: 0, trades: 0, svcIn: "0", svcOut: "0", hold: {}, cost: {}, first: Date.now() });
+  }
+
+  /** One buy or sale in USDC, on the curve or on the exchange. */
+  ledgerTrade(addr, buy, denom, tokens, quote) {
+    const row = this.row(addr); row.trades++;
+    const held = BigInt(row.hold[denom] ?? "0"), cost = BigInt(row.cost[denom] ?? "0");
+    if (buy) {
+      row.spent = (BigInt(row.spent) + quote).toString();
+      row.hold[denom] = (held + tokens).toString();
+      row.cost[denom] = (cost + quote).toString();
+    } else {
+      row.received = (BigInt(row.received) + quote).toString();
+      const sold = tokens > held ? held : tokens;
+      row.hold[denom] = (held - sold).toString();
+      row.cost[denom] = (held > 0n ? cost - (cost * sold) / held : 0n).toString();
+      if (row.hold[denom] === "0") { delete row.hold[denom]; delete row.cost[denom]; }
+    }
+  }
+
+  // ---- the path of a token: budget -> launch -> listed -> traded with another bot
+  startPath(a, at) {
+    if (!AGENTS.has(this.actor(a.creator).kind)) return;
+    const step = { hash: at.hash, time: at.time, height: at.height };
+    this.s.paths[a.denom] = { denom: a.denom, symbol: a.symbol, creator: a.creator, launch: step, trades: 0, partners: [],
+      ...(this.lastDraw?.hash === at.hash ? { budget: { ...step, amount: this.lastDraw.amount } } : {}) };
+    const all = Object.keys(this.s.paths);
+    if (all.length > 100) delete this.s.paths[all[0]]; // the oldest
+  }
+  stepPath(denom, step, at, byCreator, partner) {
+    const p = this.s.paths[denom];
+    if (!p || !byCreator) return;
+    p[step] ??= { hash: at.hash, time: at.time, height: at.height, ...(partner ? { with: partner.address } : {}) };
+    if (step !== "trade") return;
+    p.trades++;
+    if (!p.partners.includes(partner.address) && p.partners.length < 50) p.partners.push(partner.address);
+  }
+  /** Tokens that are on the exchange, newest first, names filled in. */
+  paths(limit = 6) {
+    return Object.values(this.s.paths).filter((p) => p.list).reverse().slice(0, limit)
+      .map((p) => ({ ...p, creator: this.actor(p.creator), partners: p.partners.map((x) => this.actor(x).name), trade: p.trade && { ...p.trade, with: this.actor(p.trade.with) } }));
   }
 
   async poll(limitBlocks = 40) {
@@ -113,6 +157,7 @@ export class Feed {
         this.s.symbols[a.denom] = a.symbol;
         await this.classify(a.creator);
         const row = this.row(a.creator); row.launches++;
+        this.startPath(a, at);
         const fee = 2_000_000n; // the launch fee in uusdc (launchpad params); kept simple: USDC launches only
         if (a.quote === "uusdc") row.fees = (BigInt(row.fees) + fee).toString();
         this.s.counts.launches++;
@@ -125,26 +170,43 @@ export class Feed {
         await this.classify(who);
         const tokens = toInt(a.tokens), quote = toInt(a.quote), qd = denomOfCoin(a.quote);
         const price = Number(a.price);
-        this.s.prices[a.denom] = price;
-        if (qd === "uusdc") {
-          const row = this.row(who); row.trades++;
-          const held = BigInt(row.hold[a.denom] ?? "0"), cost = BigInt(row.cost[a.denom] ?? "0");
-          if (buy) {
-            row.spent = (BigInt(row.spent) + quote).toString();
-            row.hold[a.denom] = (held + tokens).toString();
-            row.cost[a.denom] = (cost + quote).toString();
-          } else {
-            row.received = (BigInt(row.received) + quote).toString();
-            const sold = tokens > held ? held : tokens;
-            row.hold[a.denom] = (held - sold).toString();
-            row.cost[a.denom] = (held > 0n ? cost - (cost * sold) / held : 0n).toString();
-            if (row.hold[a.denom] === "0") { delete row.hold[a.denom]; delete row.cost[a.denom]; }
-          }
-        }
+        this.s.prices[a.denom] = price; this.s.quotes[a.denom] = qd;
+        if (qd === "uusdc") this.ledgerTrade(who, buy, a.denom, tokens, quote);
         this.s.counts[buy ? "buys" : "sells"]++;
         const sym = this.s.symbols[a.denom] ?? a.denom.split("/").pop();
         return this.push({ kind: buy ? "buy" : "sell", actor: this.actor(who), denom: a.denom, symbol: sym, tokens: tokens.toString(), quote: quote.toString(), quoteDenom: qd, price,
           text: `${buy ? "bought" : "sold"} ${fmtTokens(tokens)} $${sym} for ${fmtQuote(quote, qd)}`, ...at });
+      }
+      case "order_placed": { // a token of an arena agent gets orders on the exchange (x/orderbook)
+        if (a.resting !== "true" || a.quote !== "uusdc" || !a.base?.startsWith("factory/")) return;
+        await this.classify(a.owner); await this.classify(creatorOf(a.base));
+        const who = this.actor(a.owner);
+        if (!AGENTS.has(who.kind) && !AGENTS.has(this.actor(creatorOf(a.base)).kind)) return;
+        const sym = this.s.symbols[a.base] ?? a.base.split("/").pop(), last = this.s.items.at(-1);
+        if (last?.kind === "book-list" && last.hash === at.hash && last.denom === a.base && last.actor.address === a.owner) {
+          last.orders++; last.text = `put ${last.orders} orders for $${sym} on the exchange`;
+          for (const fn of this.listeners) { try { fn(last, "update"); } catch { /* closed */ } }
+          return;
+        }
+        this.stepPath(a.base, "list", at, a.owner === creatorOf(a.base));
+        return this.push({ kind: "book-list", actor: who, denom: a.base, symbol: sym, orders: 1, text: `put an order for $${sym} on the exchange`, ...at });
+      }
+      case "trade": { // two bots meet in the order book: `actor` took the order of `to`
+        if (a.quote !== "uusdc" || !a.base?.startsWith("factory/")) return;
+        await this.classify(a.taker); await this.classify(a.maker);
+        const taker = this.actor(a.taker), maker = this.actor(a.maker);
+        if (!AGENTS.has(taker.kind) && !AGENTS.has(maker.kind)) return;
+        const buy = a.taker_side === "SIDE_BUY", tokens = toInt(a.quantity), quote = toInt(a.quote_amount);
+        // the taker pays 0.1% of what it receives (orderbook params); makers pay nothing
+        const takerTokens = buy ? tokens - tokens / 1000n : tokens, takerQuote = buy ? quote : quote - quote / 1000n;
+        this.ledgerTrade(a.taker, buy, a.base, takerTokens, takerQuote);
+        this.ledgerTrade(a.maker, !buy, a.base, tokens, quote);
+        this.s.counts.book++;
+        const sym = this.s.symbols[a.base] ?? a.base.split("/").pop();
+        this.stepPath(a.base, "trade", at, a.taker === creatorOf(a.base) || a.maker === creatorOf(a.base), a.taker === creatorOf(a.base) ? maker : taker);
+        return this.push({ kind: "book-trade", actor: taker, to: maker, side: buy ? "buy" : "sell", denom: a.base, symbol: sym,
+          tokens: tokens.toString(), quote: quote.toString(), takerTokens: takerTokens.toString(), takerQuote: takerQuote.toString(), curvePrice: this.usdcPrice(a.base), price: Number(a.price),
+          quoteDenom: a.quote, text: `${buy ? "bought" : "sold"} ${fmtTokens(tokens)} $${sym} for ${fmtQuote(quote, a.quote)} on the exchange`, ...at });
       }
       case "launchpad_graduated": {
         const sym = this.s.symbols[a.denom] ?? a.denom.split("/").pop();
@@ -173,6 +235,7 @@ export class Feed {
         const amt = toInt(a.amount), d = denomOfCoin(a.amount);
         this.s.counts.budget++;
         const self = a.recipient === a.agent;
+        if (self) this.lastDraw = { hash: at.hash, amount: fmtQuote(amt, d) };
         return this.push({ kind: self ? "budget" : "pay", actor: this.actor(a.agent), owner: a.owner, to: self ? null : this.actor(a.recipient), amount: amt.toString(), amountDenom: d,
           text: self ? `took ${fmtQuote(amt, d)} from its owner's on-chain budget` : `paid ${fmtQuote(amt, d)} from its owner's budget`, ...at });
       }
@@ -219,8 +282,12 @@ export class Feed {
   static agentish(item) {
     const k = item.actor?.kind;
     if (item.kind === "x402-other") return false;
+    if (item.kind === "book-list" || item.kind === "book-trade") return true; // recorded only when an agent takes part
     return k === "house" || k === "joined" || k === "agent" || item.kind === "graduated" || item.kind === "x402" || item.kind === "budget" || item.kind === "pay";
   }
+
+  /** Last curve price in USDC (kept after the curve sells out); null when none is known or the curve is in another coin. */
+  usdcPrice(denom) { return this.s.quotes[denom] === "uusdc" && this.s.prices[denom] > 0 ? this.s.prices[denom] : null; }
 
   /**
    * Leaderboard in USDC. cash = sold - bought - launch fees (money actually made or

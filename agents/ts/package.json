@@ -1,6 +1,6 @@
 {
   "name": "kaptra-agent",
-  "version": "0.3.0",
+  "version": "0.7.0",
   "description": "Kaptra client for AI agents: pay within an owner's spending grant, pay x402 paywalls, an MCP wallet server, and a keyless MCP helper for chat assistants",
   "type": "module",
   "main": "dist/index.js",
@@ -17,6 +17,7 @@
   },
   "license": "Apache-2.0",
   "dependencies": {
+    "@cosmjs/amino": "^0.39.0",
     "@cosmjs/proto-signing": "^0.39.0",
     "@cosmjs/stargate": "^0.39.0",
     "@cosmjs/tendermint-rpc": "^0.39.0",

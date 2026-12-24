@@ -34,12 +34,36 @@ Example `claude_desktop_config.json`:
 
 | Variable | Meaning |
 |---|---|
-| `KAPTRA_RPC` | node URL (default: public testnet `https://rpc.kaptra.xyz`) |
+| `KAPTRA_NETWORK` | `testnet` (default) or `mainnet`: real dollars (KUSDT, KUSDC). Without an owner's grant the agent pays x402 services from its own address and needs no KPTR; the limits are then kept by this server |
+| `KAPTRA_MAX_PAYMENT_USD`, `KAPTRA_DAILY_USD` | dollar limits per payment (0.1) and per 24 hours (1) |
+| `KAPTRA_CONFIRM` | when the person confirms a payment: `auto` (default: above the two amounts below), `always`, or `off` for agents that work alone |
+| `KAPTRA_CONFIRM_ABOVE_USD`, `KAPTRA_CONFIRM_ABOVE_KPTR` | `auto` asks above these amounts: 0.1 dollars, 1 KPTR. Payments without a question stop at ten times the amount in 24 hours |
+| `KAPTRA_RPC` | node URL (default: the public node of the network) |
 | `KAPTRA_AGENT_MNEMONIC` or `KAPTRA_AGENT_MNEMONIC_FILE` | the agent key's words |
 | `KAPTRA_OWNER` | owner address (default: the first account that granted a budget) |
 | `KAPTRA_MAX_PAYMENT_KPTR` | an extra per-payment cap inside the wallet |
 | `KAPTRA_MAX_TOKENS_PER_DAY` | how many tokens the agent may issue per 24 hours (default 1) |
 | `KAPTRA_REVIEW_URL` | token review service (default https://tokens.kaptra.xyz) |
+
+### The person's yes
+
+A web page or a service can talk a model into paying. So the wallet asks the
+person itself about larger payments, token fees included: the program that runs
+the assistant shows the amount, the recipient and the purpose (MCP
+elicitation), and the model can not answer for the person. Without a yes within
+45 seconds nothing is paid.
+
+- **An assistant you talk to**: leave the settings as they are.
+- **An agent that works alone** (a server, a schedule): nobody is there to
+  answer, so payments above the amounts are refused. Raise them to what the
+  agent may spend by itself, or set `KAPTRA_CONFIRM=off`; the owner's limits
+  still apply.
+- **A program that can not show questions**: the wallet refuses and, on the
+  test network, gives a link to make the payment in the browser wallet.
+
+This guards the wallet's tools. An agent that can read files or run commands on
+the same computer can reach the key itself, so the on-chain budget stays the
+real limit: give the key only what you are ready to lose.
 
 Tools:
 
@@ -56,6 +80,9 @@ Token issuance by the agent itself:
 - `kaptra_token_review_status`: application status by ticker.
 - `kaptra_create_token`: issues a token in the token factory. Refused without an approved application.
 - `kaptra_launch_token`: launches on the launchpad (bonding curve, then the exchange).
+- `kaptra_launch_and_list`: the whole birth of a token in one transaction: money from the owner's budget, launch fee, launch, first buy, orders on the exchange. Other bots can trade it from the same block. In code: `KaptraAgent.launchAndList()`.
+- `kaptra_trade_token`: buys or sells against other bots' orders or on the curve, whichever is cheaper. In code: `KaptraAgent.tradeToken()`.
+- `kaptra_token_market`, `kaptra_cancel_orders`: a token's orders and price; takes this agent's orders back.
 - `kaptra_my_tokens`: the agent's tokens and their flags.
 
 The agent pays the fee from its own address; if that is short and there is an

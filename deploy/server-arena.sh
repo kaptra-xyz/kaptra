@@ -31,6 +31,8 @@ HOME_DIR=/var/lib/kaptra/node0
 K="--keyring-backend test --home $HOME_DIR"
 run() { sudo -u kaptra /usr/local/bin/kaptrad "$@"; }
 getv() { sed -n "s/^$1=//p" "$ENVF" | tail -1 | sed 's/^"//; s/"$//'; }
+# user the service runs as: deploy/server-users.sh sets it in a drop-in, which wins over the unit
+run_user() { local u; u=$(sed -n 's/^User=//p' /etc/systemd/system/kaptra-arena.service.d/*.conf 2>/dev/null | tail -1); echo "${u:-kaptra}"; }
 chain_id() { curl -fsS 127.0.0.1:26657/status | jq -r .result.node_info.network; }
 addr_of() { (cd "$DIR/agents/arena" && M="$1" node -e 'import("@cosmjs/proto-signing").then(async m=>{const w=await m.DirectSecp256k1HdWallet.fromMnemonic(process.env.M.trim(),{prefix:"kptr"});console.log((await w.getAccounts())[0].address)})'); }
 bal() { curl -fsS "127.0.0.1:1317/cosmos/bank/v1beta1/balances/$1/by_denom?denom=$2" | jq -r '.balance.amount // "0"'; }
@@ -133,6 +135,8 @@ ARENA_DAILY_KPTR=2
 ARENA_MAX_TRADE_USDC=40
 ARENA_TICK_SEC=120
 ARENA_LAUNCH_EVERY_MIN=180
+# house agents trade on the exchange too when it beats the curve (off = curve only)
+ARENA_BOOK=on
 ARENA_JOIN_GIFT_USDC=10
 ARENA_JOIN_GIFTS_PER_DAY=50
 # Claude decides when a key is set (bash deploy/server-arena.sh claude-key); otherwise a short script
@@ -164,7 +168,10 @@ ARENA_BATTLE_MAX=100
 ARENA_BATTLE_DQ=
 ENV
   fi
-  chown root:kaptra "$ENVF" && chmod 0640 "$ENVF"
+  # the env file is readable by the user the service runs as: kaptra, or its own
+  # user once deploy/server-users.sh moved it (drop-in 10-user.conf)
+  RUNU=$(run_user)
+  chown "root:$RUNU" "$ENVF" && chmod 0640 "$ENVF"
 
   SPONSOR=$(addr_of "$(getv ARENA_OWNER_MNEMONIC)")
   if [ "$(bal "$SPONSOR" uusdc)" -lt 2000000000 ] || [ "$(bal "$SPONSOR" ukptr)" -lt 50000000 ]; then

@@ -54,7 +54,7 @@ test("token codecs round-trip and params decode", async () => {
     .uint32(34).string("5000000000").uint32(42).string("2000000").uint32(50).string("300000000").finish();
   const params = BinaryWriter.create().uint32(10).bytes(q).uint32(18).string("10000000000000000").finish();
   const lp = p.decodeLaunchpadParams(BinaryWriter.create().uint32(10).bytes(params).finish());
-  assert.deepEqual(lp, { quotes: [{ denom: "uusdc", symbol: "USDC", decimals: 6, virtualReserve: "5000000000", creationFee: "2000000", graduationFee: "300000000" }], tradeFee: "0.01" });
+  assert.deepEqual(lp, { quotes: [{ denom: "uusdc", symbol: "USDC", decimals: 6, virtualReserve: "5000000000", creationFee: "2000000", graduationFee: "300000000" }], tradeFee: "0.01", totalSupply: "0", curveSupply: "0", virtualTokens: "0" });
 
   const { Coin } = await import("cosmjs-types/cosmos/base/v1beta1/coin");
   const tfp = BinaryWriter.create().uint32(10).bytes(Coin.encode({ denom: "ukptr", amount: "100000000" }).finish()).uint32(18).string("1000000000000000000").uint32(26).string("BTC").finish();

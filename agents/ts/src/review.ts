@@ -71,9 +71,14 @@ export class KaptraReview {
     if (!r.ok) throw new Error(`token review: ${j.error || `HTTP ${r.status}`}`);
     return j as T;
   }
-  /** Sends an application as an AI agent (made_by: "ai"). A website is optional for agents; the description is required. */
-  apply(a: ApplyInput): Promise<Application> {
-    return this.req("apply", { ...a, kind: a.kind ?? "token", made_by: "ai" });
+  /**
+   * Sends an application as an AI agent (made_by: "ai"). A website is optional for agents; the description is required.
+   * The owner's key signs it (ADR-036), so nobody can apply in someone else's name; pass the agent's mnemonic.
+   */
+  async apply(a: ApplyInput, { mnemonic }: { mnemonic?: string } = {}): Promise<Application> {
+    const body: Record<string, unknown> = { ...a, kind: a.kind ?? "token", made_by: "ai" };
+    if (mnemonic) Object.assign(body, await signApplication(mnemonic, a.owner, a.symbol, a.name));
+    return this.req("apply", body);
   }
   application(id: string): Promise<Application> { return this.req(`application/${encodeURIComponent(id)}`); }
   status(owner: string, symbol: string): Promise<Application | { status: "none" }> {
@@ -93,4 +98,21 @@ export class KaptraReview {
     const j = await this.req<{ tokens: CatalogToken[] }>("tokens");
     return j.tokens.filter((t) => !madeBy || (t.made_by || "human") === madeBy);
   }
+}
+
+/** The text the owner's key signs for an application (same as review/src/sig.mjs). */
+export function applyText(owner: string, symbol: string, name: string, time: number): string {
+  return `Kaptra token review\nowner: ${owner}\nticker: ${symbol.toUpperCase()}\nname: ${name.trim()}\ntime: ${time}`;
+}
+
+/** ADR-036 signature of the application by the key behind `mnemonic` (must be `owner`). */
+export async function signApplication(mnemonic: string, owner: string, symbol: string, name: string, time = Math.floor(Date.now() / 1000)) {
+  const { Secp256k1HdWallet, makeSignDoc } = await import("@cosmjs/amino");
+  const w = await Secp256k1HdWallet.fromMnemonic(mnemonic.trim(), { prefix: owner.slice(0, owner.lastIndexOf("1")) });
+  const [acc] = await w.getAccounts();
+  if (acc.address !== owner) throw new Error("the key does not belong to the owner address");
+  const data = Buffer.from(applyText(owner, symbol, name, time), "utf8").toString("base64");
+  const doc = makeSignDoc([{ type: "sign/MsgSignData", value: { signer: owner, data } }], { gas: "0", amount: [] }, "", "", 0, 0);
+  const { signature } = await w.signAmino(owner, doc);
+  return { signed_at: time, signature };
 }

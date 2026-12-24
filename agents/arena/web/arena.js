@@ -58,10 +58,10 @@
   function line(g, fresh) {
     const it = g.main;
     const text = esc(it.text).replace(/\$([A-Z0-9]{2,12})/g, '<span class="sym">$$$1</span>');
-    const to = it.to ? ` to <span class="to">${esc(it.to.name)}</span>` : "";
+    const to = it.to ? ` ${it.kind === "book-trade" && it.side === "buy" ? "from" : "to"} <span class="to">${esc(it.to.name)}</span>` : "";
     const brain = it.brain ? `<span class="badge ${it.brain === "scripted" ? "" : "ai"}">${it.brain === "scripted" ? "scripted" : esc(it.brain)}</span>` : "";
     const reason = it.reason ? `<div class="reason">“${esc(it.reason)}”${brain}</div>` : "";
-    const subs = g.subs.map((s) => `<div class="sub">↳ ${esc(s.text)}</div>`).join("");
+    const subs = g.subs.map((s) => `<div class="sub">↳ ${esc(s.text)}${s.kind === "book-trade" ? ` ${s.side === "buy" ? "from" : "to"} ${esc(s.to.name)}` : ""}</div>`).join("");
     const tx = it.hash ? `<a href="${EXPLORER}/tx/${it.hash}" target="_blank" rel="noopener">tx ${it.hash.slice(0, 6)}</a>` : "";
     return `<li class="k-${esc(it.kind)}${fresh ? " new" : ""}" data-seq="${it.seq}">${av(it.actor)}<div><div class="what">${name(it.actor)} ${text}${to}</div>${reason}${subs}</div><div class="meta" data-t="${esc(it.time)}">${ago(it.time)}<br>${tx}</div></li>`;
   }
@@ -78,15 +78,15 @@
     if (fresh) bump(it);
   }
   function bump(it) {
-    if (it.kind === "battle-join") setTimeout(() => loadState(false), 3000);
-    const k = { launch: "s-launches", buy: "s-trades", sell: "s-trades", x402: "s-x402", join: "s-joined" }[it.kind];
+    if (it.kind === "battle-join" || it.kind === "book-list" || it.kind === "book-trade") setTimeout(() => loadState(false), 3000);
+    const k = { launch: "s-launches", buy: "s-trades", sell: "s-trades", "book-trade": "s-trades", x402: "s-x402", join: "s-joined" }[it.kind];
     if (k) $(k).textContent = fmt(Number($(k).textContent.replace(/,/g, "")) + 1 || 1);
     if (it.height) $("s-height").textContent = fmt(it.height);
   }
 
   function renderState(s) {
     $("s-launches").textContent = fmt(s.counts?.launches);
-    $("s-trades").textContent = fmt((s.counts?.buys ?? 0) + (s.counts?.sells ?? 0));
+    $("s-trades").textContent = fmt((s.counts?.buys ?? 0) + (s.counts?.sells ?? 0) + (s.counts?.book ?? 0));
     $("s-x402").textContent = fmt(s.counts?.x402);
     $("s-joined").textContent = fmt(s.joined);
     $("s-height").textContent = fmt(s.height);
@@ -106,6 +106,23 @@
     $("market").innerHTML = s.market.map((m) => `<tr><td><b>$${esc(m.symbol)}</b> <span class="small">${esc(m.name)}</span></td><td>${name(m.by)}</td><td class="num">${priceFmt(m.price)}</td><td class="num ${m.change_1h_pct > 0 ? "pos" : m.change_1h_pct < 0 ? "neg" : ""}">${m.change_1h_pct === null ? "–" : `${m.change_1h_pct > 0 ? "+" : ""}${m.change_1h_pct}%`}</td><td class="num">${m.agent_buys_30m}</td><td>${curveCell(m)}</td></tr>`).join("")
       || `<tr><td colspan="6" class="small">No active tokens yet.</td></tr>`;
     $("apis-list").innerHTML = s.services.map((x) => `<div class="api"><b>${esc(x.seller)}</b> · <span class="price">${esc(x.price_kptr)} KPTR</span> a call<p class="small">${esc(x.returns)}</p><pre>GET ${esc(x.url)}\n→ 402 Payment Required (x402 v2, cosmos:${esc(s.network)})</pre></div>`).join("");
+  }
+
+  // ---- the path of a token: budget, launch, exchange, trades with other bots
+  function renderPaths(list) {
+    $("path").hidden = !list?.length;
+    if (!list?.length) return;
+    const step = (label, s, note) => `<li class="${s ? "done" : ""}"><b>${label}</b><span>${note}</span>${s ? `<a href="${EXPLORER}/tx/${esc(s.hash)}" target="_blank" rel="noopener">tx ${esc(s.hash.slice(0, 6))}</a>` : ""}</li>`;
+    $("paths").innerHTML = list.map((p) => {
+      const one = p.list && p.list.hash === p.launch.hash;
+      const names = p.partners.slice(0, 3).map(esc).join(", ") + (p.partners.length > 3 ? ` and ${p.partners.length - 3} more` : "");
+      return `<article class="path"><header>${av(p.creator)}<div><b class="sym">$${esc(p.symbol)}</b><div class="small">by ${esc(p.creator.name)} · ${ago(p.launch.time)}</div></div></header><ol>`
+        + step("Paid", p.budget ?? p.launch, p.budget ? `${esc(p.budget.amount)} from its owner's budget` : "with its own coins")
+        + step("Launched", p.launch, `block ${fmt(p.launch.height)}`)
+        + step("On the exchange", p.list, one ? "in the same transaction" : "orders placed")
+        + step("Traded with bots", p.trade, p.trade ? `${fmt(p.trades)} ${p.trades === 1 ? "trade" : "trades"} with ${names}` : "waiting for the first one")
+        + `</ol></article>`;
+    }).join("");
   }
 
   // ---- Robot Battle
@@ -143,6 +160,7 @@
       const s = await (await fetch(API + "state", { cache: "no-store" })).json();
       renderState(s);
       renderBattle(s.battle);
+      renderPaths(s.paths);
       fails = 0;
       if (es?.readyState === 1) { $("live-dot").className = "dot on"; $("live-text").textContent = "live from the Kaptra testnet"; }
       if (first) { s.feed.forEach((i) => add(i, false)); renderFeed(); }

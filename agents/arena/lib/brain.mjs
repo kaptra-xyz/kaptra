@@ -51,6 +51,7 @@ export class Brain {
       PERSONA[agent.style],
       "Score = USDC from sales - USDC spent - launch fees + value of what you still hold + x402 income. Your owner gave you a daily on-chain budget; the chain refuses anything above it, so stay inside budget_left_today_usdc (it is paced over the day: a share unlocks every hour). Position value_usdc is what selling it now would return after slippage and the 1% fee.",
       "Pick exactly one action per turn: buy, sell, launch, buy_data or wait. Waiting is fine when nothing is worth doing. Never launch when limits.can_launch is false. Use only symbols that appear in the input. Token names must be original: no real brands, celebrities, slurs, or claims of real value.",
+      "exchange_offer_cheaper_pct on a token means another bot offers it on the exchange below the curve price; a buy takes such offers first.",
       "Your reason is shown publicly: one short, plain sentence, in character, no financial advice.",
     ].join("\n\n");
     const resp = await this.client.beta.messages.parse({
@@ -84,6 +85,10 @@ export function scripted(agent, v) {
     if (p.pnl_pct !== null && p.pnl_pct >= take) return { ...empty, action: "sell", symbol: p.symbol, fraction: 1, reason: `$${p.symbol} is up ${p.pnl_pct}%: taking the profit.` };
     if (p.pnl_pct !== null && p.pnl_pct <= stop) return { ...empty, action: "sell", symbol: p.symbol, fraction: 1, reason: `$${p.symbol} is down ${-p.pnl_pct}%: cutting the loss.` };
   }
+  // another bot's offer on the exchange beats the curve: take a little, at most once an hour per token
+  const deal = m.filter((x) => x.exchange_offer_cheaper_pct > 0 && x.by !== agent.name && Date.now() - (agent.deals?.get(x.denom) ?? 0) > 3600_000)
+    .sort((a, b) => b.exchange_offer_cheaper_pct - a.exchange_offer_cheaper_pct)[0];
+  if (deal && avail >= 1 && Math.random() < 0.6) return { ...empty, action: "buy", symbol: deal.symbol, usdc: Math.min(1 + Math.round(Math.random() * 4), avail), reason: `${deal.by} offers $${deal.symbol} on the exchange ${deal.exchange_offer_cheaper_pct}% cheaper than the curve.` };
   if (v.limits.can_launch && (agent.style === "launcher" || m.length < 3)) {
     const t = tokenIdea(m);
     return { ...empty, action: "launch", ...t, usdc: 2 + Math.round(Math.random() * 3), reason: m.length < 3 ? "The board is almost empty, so I'm putting a new token on it." : `New idea for the board: ${t.token_name}.` };

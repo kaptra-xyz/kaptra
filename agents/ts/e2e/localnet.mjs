@@ -4,7 +4,11 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createServer } from "node:http";
 import { KaptraFacilitator, serveFacilitator, kaptraPaywall } from "kaptra-pay";
 import { KaptraOwner, KaptraReader, newAgentMnemonic } from "../dist/index.js";
@@ -34,9 +38,11 @@ step("Agent talks to the MCP wallet");
 const transport = new StdioClientTransport({
   command: process.execPath,
   args: [fileURLToPath(new URL("../dist/mcp.js", import.meta.url))],
-  env: { ...process.env, KAPTRA_RPC: rpc, KAPTRA_AGENT_MNEMONIC: agent.mnemonic },
+  env: { ...process.env, KAPTRA_RPC: rpc, KAPTRA_AGENT_MNEMONIC: agent.mnemonic, HOME: mkdtempSync(join(tmpdir(), "mcp-")) },
 });
-const mcp = new Client({ name: "e2e", version: "0" });
+const mcp = new Client({ name: "e2e", version: "0" }, { capabilities: { elicitation: {} } });
+let asked = 0, answer = "accept"; // the person who confirms larger payments
+mcp.setRequestHandler(ElicitRequestSchema, async (r) => { asked++; console.log(`  ? ${r.params.message.replace(/\n/g, " ")} -> ${answer}`); return answer === "accept" ? { action: answer, content: {} } : { action: answer }; });
 await mcp.connect(transport);
 const tools = (await mcp.listTools()).tools.map((t) => t.name);
 console.log("  tools:", tools.join(", "));
@@ -51,7 +57,12 @@ const info = await call("kaptra_wallet_info");
 assert.equal(info.json.owner, owner.address);
 assert.equal(info.json.left_today, "100 KPTR");
 
+answer = "decline";
+assert.match((await call("kaptra_pay", { recipient: shop, amount_kptr: "25" })).text, /the person said no/);
+assert.equal((await call("kaptra_wallet_info")).json.left_today, "100 KPTR");
+answer = "accept"; asked = 0;
 for (let i = 0; i < 4; i++) assert.equal((await call("kaptra_pay", { recipient: shop, amount_kptr: "25", reference: `order-${i}` })).error, false);
+assert.equal(asked, 4);
 assert.match((await call("kaptra_pay", { recipient: shop, amount_kptr: "40" })).text, /per-payment limit/);
 assert.match((await call("kaptra_pay", { recipient: stranger, amount_kptr: "1" })).text, /recipient/);
 assert.match((await call("kaptra_pay", { recipient: shop, amount_kptr: "1" })).text, /remaining limit of 0 KPTR/);

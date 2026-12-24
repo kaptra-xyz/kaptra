@@ -189,6 +189,25 @@ export const MsgLaunchCodec = {
   fromPartial: (o: Partial<MsgLaunch>): MsgLaunch => ({ creator: "", subdenom: "", name: "", symbol: "", description: "", uri: "", quoteDenom: "", initialBuy: "0", totalSupply: "", creatorShare: "", ...o }),
 };
 
+/** Encoder and decoder of a message whose fields are all strings, numbered from 1. */
+function stringMsg<K extends string>(typeUrl: string, keys: readonly K[], defaults: Partial<Record<K, string>> = {}) {
+  type M = Record<K, string>;
+  const fromPartial = (o: Partial<M>): M => ({ ...Object.fromEntries(keys.map((k) => [k, ""])), ...defaults, ...o }) as M;
+  return {
+    typeUrl, fromPartial,
+    encode(m: M, w = BinaryWriter.create()) { keys.forEach((k, i) => strField(w, i + 1, m[k])); return w; },
+    decode(i: Input, length?: number): M {
+      const r = reader(i); const end = length === undefined ? r.len : r.pos + length; const m = fromPartial({});
+      while (r.pos < end) { const t = r.uint32(); const k = keys[(t >>> 3) - 1]; if (k && (t & 7) === 2) (m as Record<string, string>)[k] = r.string(); else r.skipType(t & 7); }
+      return m;
+    },
+  };
+}
+/** Spends quoteAmount of the launch's currency on its curve. */
+export const MsgBuyCodec = stringMsg("/kaptra.launchpad.v1.MsgBuy", ["buyer", "denom", "quoteAmount", "minTokensOut"], { quoteAmount: "0", minTokensOut: "0" });
+/** Sells tokenAmount back to the curve. */
+export const MsgSellCodec = stringMsg("/kaptra.launchpad.v1.MsgSell", ["seller", "denom", "tokenAmount", "minQuoteOut"], { tokenAmount: "0", minQuoteOut: "0" });
+
 /** Reads the string fields of a message by number (responses carry only strings and flags we do not need). */
 export function decodeStrings(bytes: Uint8Array): Record<number, string> {
   const r = new BinaryReader(bytes); const out: Record<number, string> = {};
@@ -234,14 +253,14 @@ export function decodeCreationFee(bytes: Uint8Array): CreationFee {
 }
 
 export interface LaunchQuote { denom: string; symbol: string; decimals: number; virtualReserve: string; creationFee: string; graduationFee: string }
-export interface LaunchpadParams { quotes: LaunchQuote[]; tradeFee: string }
+export interface LaunchpadParams { quotes: LaunchQuote[]; tradeFee: string; /** the standard launch, base units */ totalSupply: string; curveSupply: string; virtualTokens: string }
 const decToString = (s: string) => {
   if (!s) return "0";
   const v = s.padStart(19, "0"); const i = v.slice(0, -18).replace(/^0+(?=\d)/, ""); const f = v.slice(-18).replace(/0+$/, "");
   return f ? `${i}.${f}` : i;
 };
 export function decodeLaunchpadParams(bytes: Uint8Array): LaunchpadParams {
-  const p: LaunchpadParams = { quotes: [], tradeFee: "0" };
+  const p: LaunchpadParams = { quotes: [], tradeFee: "0", totalSupply: "0", curveSupply: "0", virtualTokens: "0" };
   const r = new BinaryReader(bytes);
   while (r.pos < r.len) {
     const t = r.uint32();
@@ -262,6 +281,9 @@ export function decodeLaunchpadParams(bytes: Uint8Array): LaunchpadParams {
         }
         p.quotes.push(q);
       } else if (f >>> 3 === 2) p.tradeFee = decToString(r.string());
+      else if (f >>> 3 === 6) p.totalSupply = r.string();
+      else if (f >>> 3 === 7) p.curveSupply = r.string();
+      else if (f >>> 3 === 8) p.virtualTokens = r.string();
       else r.skipType(f & 7);
     }
   }

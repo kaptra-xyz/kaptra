@@ -18,7 +18,8 @@ import { QueryClient, StargateClient } from "@cosmjs/stargate";
 import { Comet38Client } from "@cosmjs/tendermint-rpc";
 import { SimulateRequest, SimulateResponse } from "cosmjs-types/cosmos/tx/v1beta1/service";
 import type { EvmFacilitator } from "./evm-facilitator.js";
-import { evmNetworkInfo, isEvmNetwork } from "./evm.js";
+import { evmNetworkInfo } from "./evm.js";
+import type { GasSponsor } from "./sponsor.js";
 import { Claim, ClaimStore, MemoryClaimStore, claimKey, intentOf } from "./claims.js";
 import {
   MsgAgentPayInvoiceCodec, MsgPayInvoiceCodec, Payment, MerchantStats,
@@ -160,6 +161,8 @@ export interface FacilitatorOptions {
    * one-off settlement id that is exclusive but can't be retried.
    */
   requireSettlementId?: boolean;
+  /** Pays the network fee for agents that hold dollars and no KPTR (sponsor.ts). Off by default. */
+  sponsor?: GasSponsor;
 }
 
 export class KaptraFacilitator implements Facilitator {
@@ -178,7 +181,7 @@ export class KaptraFacilitator implements Facilitator {
 
   async supported(): Promise<SupportedResponse> {
     return {
-      kinds: [{ x402Version: X402_VERSION, scheme: SCHEME, network: this.network, extra: { feeBps: await this.feeBps(), profile: "invoice", invoiceMsg: INVOICE_MSGS } }],
+      kinds: [{ x402Version: X402_VERSION, scheme: SCHEME, network: this.network, extra: { feeBps: await this.feeBps(), profile: "invoice", invoiceMsg: INVOICE_MSGS, ...(this.opts.sponsor ? { feeGranter: this.opts.sponsor.address } : {}) } }],
       extensions: [],
       signers: {},
     };
@@ -221,6 +224,11 @@ export class KaptraFacilitator implements Facilitator {
 
   disconnect() { this.stargate.disconnect(); }
 
+  /** The fee of this transaction is paid by our sponsor. */
+  private sponsored(t: InspectedTx): boolean {
+    return !!this.opts.sponsor && t.fee.granter === this.opts.sponsor.address;
+  }
+
   /** Static checks: the payload matches the requirements and the transaction matches both. */
   check(p: PaymentPayload, req: PaymentRequirements, now = Math.floor(Date.now() / 1000)): VerifyResponse & { decoded?: DecodedPayment; tx?: InspectedTx } {
     const bad = (invalidReason: string, invalidMessage: string, payer?: string) => ({ isValid: false, invalidReason, invalidMessage, payer });
@@ -244,9 +252,12 @@ export class KaptraFacilitator implements Facilitator {
     if (d.validUntil + (this.opts.skewSeconds ?? 5) < now) return bad("invalid_exact_cosmos_payload_expired", "the invoice has expired", d.payer);
     if (d.validUntil > now + req.maxTimeoutSeconds + (this.opts.skewSeconds ?? 5)) return bad("invalid_exact_cosmos_payload_valid_until", "validUntil is further away than maxTimeoutSeconds", d.payer);
     const signer = d.kind === "agent" ? d.agent! : d.payer;
-    // An agent's fee may be granted by its owner, who pays for the invoice too; no other sponsor.
-    if (t.fee.granter !== "" && !(d.kind === "agent" && t.fee.granter === d.payer))
-      return bad("invalid_exact_cosmos_payload_fee", "a fee granter other than the agent's owner is not allowed", d.payer);
+    // An agent's fee may be granted by its owner, who pays for the invoice too, or by this facilitator's sponsor; nobody else.
+    if (this.sponsored(t)) {
+      const no = this.opts.sponsor!.refuses(d.denom, d.amount, t.fee.amount);
+      if (no) return bad("invalid_exact_cosmos_payload_fee", no, d.payer);
+    } else if (t.fee.granter !== "" && !(d.kind === "agent" && t.fee.granter === d.payer))
+      return bad("invalid_exact_cosmos_payload_fee", "a fee granter other than the agent's owner or this facilitator's sponsor is not allowed", d.payer);
     if (t.fee.payer !== "" && t.fee.payer !== signer) return bad("invalid_exact_cosmos_payload_fee", "the fee payer must be the signer", d.payer);
     return { isValid: true, payer: d.payer, decoded: d, tx: t };
   }
@@ -294,7 +305,10 @@ export class KaptraFacilitator implements Facilitator {
       const signBytes = SignDoc.encode({ bodyBytes: t.raw.bodyBytes, authInfoBytes: t.raw.authInfoBytes, chainId: this.chainId, accountNumber: acct.accountNumber }).finish();
       if (!(await verifySignature(pk, signBytes, t.raw.signatures[0]))) return bad("invalid_exact_cosmos_payload_signature", "the signature does not verify");
       // runs the whole transaction (balance, agent budget, already paid) without committing it
-      const txBytes = Buffer.from(p.payload.transaction, "base64");
+      // A sponsored payment is simulated without its fee: the allowance may not exist before settle.
+      const txBytes = this.sponsored(t)
+        ? TxRaw.encode({ ...t.raw, authInfoBytes: AuthInfo.encode({ ...t.authInfo, fee: Fee.fromPartial({ gasLimit: t.fee.gasLimit }) }).finish() }).finish()
+        : Buffer.from(p.payload.transaction, "base64");
       const sim = await this.q.queryAbci("/cosmos.tx.v1beta1.Service/Simulate", SimulateRequest.encode(SimulateRequest.fromPartial({ txBytes })).finish());
       const used = SimulateResponse.decode(sim.value).gasInfo?.gasUsed ?? 0n;
       if (used > t.fee.gasLimit) return bad("invalid_exact_cosmos_payload_gas", `gas used ${used} is above the limit ${t.fee.gasLimit}`);
@@ -337,6 +351,13 @@ export class KaptraFacilitator implements Facilitator {
       }
       const v = await this.verify(p, req);
       if (!v.isValid) return fail(v.invalidReason ?? "invalid_payload", v.invalidMessage, v.payer);
+      const sponsored = this.sponsoredSigner(p);
+      if (sponsored) {
+        try { await this.opts.sponsor!.ensure(sponsored.signer, sponsored.fee); } catch (e: any) {
+          console.error(`gas sponsor: ${sponsored.signer}: ${e?.message ?? e}`);
+          return fail("fee_sponsor_unavailable", String(e?.message ?? e).slice(0, 200), v.payer);
+        }
+      }
       const claim: Claim = { settlementId: sid, intent, txHash, payer: v.payer ?? "", state: "pending", updatedAt: Date.now() };
       if (!(await this.claims.create(key, claim))) continue; // another attempt won: look again
       try {
@@ -348,8 +369,17 @@ export class KaptraFacilitator implements Facilitator {
       } catch {
         // unknown: the transaction may have reached a node; reconcile decides
       }
-      return this.reconcile(key, claim, txBytes, ex.validUntil, req);
+      const out = await this.reconcile(key, claim, txBytes, ex.validUntil, req);
+      if (out.success && sponsored) this.opts.sponsor!.settled(sponsored.signer);
+      return out;
     }
+  }
+
+  private sponsoredSigner(p: PaymentPayload): { signer: string; fee: bigint } | undefined {
+    const t = inspectTx(String(p.payload.transaction));
+    if (!this.sponsored(t)) return undefined;
+    const d = decodePaymentTx(String(p.payload.transaction));
+    return { signer: d.kind === "agent" ? d.agent! : d.payer, fee: t.fee.amount.reduce((a, c) => a + BigInt(c.amount), 0n) };
   }
 
   /** Finds the outcome of a claimed transaction on chain and records it. */
@@ -416,11 +446,23 @@ async function readJson(req: IncomingMessage, limit = 256 * 1024): Promise<any> 
  * Serves a facilitator over HTTP: POST /verify, POST /settle, GET /supported,
  * GET /payment?merchant=&invoiceId=, GET /merchant/:addr (totals),
  * GET /merchant/:addr/payments (recent payments, for the merchant dashboard).
+ * Several Kaptra networks can be served at once: each payment goes to the
+ * network it names. The first one is the default for the GET routes (choose
+ * another with ?network=cosmos:<chain-id>), and it is listed first in
+ * /supported, where paywalls that name no network look. The list may grow
+ * while the server runs.
  */
-export function serveFacilitator(f: KaptraFacilitator, port: number, host = "127.0.0.1", evm: EvmFacilitator[] = []): Promise<Server> {
+export function serveFacilitator(kaptra: KaptraFacilitator | KaptraFacilitator[], port: number, host = "127.0.0.1", evm: EvmFacilitator[] = []): Promise<Server> {
+  const nets = Array.isArray(kaptra) ? kaptra : [kaptra];
+  const kaptraOf = (network: unknown) => nets.find((n) => n.network === network);
   const evmOf = (network: unknown) => evm.find((e) => e.network === network);
   const supported = async (): Promise<SupportedResponse> => {
-    const all = [await f.supported(), ...(await Promise.all(evm.map((e) => e.supported())))];
+    const all = await Promise.all([
+      nets[0].supported(),
+      // a second network whose node is down must not hide the first
+      ...nets.slice(1).map((n) => n.supported().catch(() => ({ kinds: [], extensions: [], signers: {} }) as SupportedResponse)),
+      ...evm.map((e) => e.supported()),
+    ]);
     return { kinds: all.flatMap((s) => s.kinds), extensions: [], signers: Object.assign({}, ...all.map((s) => s.signers)) };
   };
   const json = (res: import("node:http").ServerResponse, code: number, o: unknown) => {
@@ -431,7 +473,7 @@ export function serveFacilitator(f: KaptraFacilitator, port: number, host = "127
     try {
       const u = new URL(req.url ?? "/", "http://x");
       if (req.method === "GET" && u.pathname === "/supported") return json(res, 200, await supported());
-      if (req.method === "GET" && u.pathname === "/health") return json(res, 200, { ok: true, network: f.network, networks: [f.network, ...evm.map((e) => e.network)] });
+      if (req.method === "GET" && u.pathname === "/health") return json(res, 200, { ok: true, network: nets[0].network, networks: [...nets.map((n) => n.network), ...evm.map((e) => e.network)] });
       // payments on EVM networks (Arc), from the facilitator's own ledger: GET /evm/stats, GET /evm/payments
       const em = /^\/evm\/(stats|payments)$/.exec(u.pathname);
       if (req.method === "GET" && em) {
@@ -445,12 +487,15 @@ export function serveFacilitator(f: KaptraFacilitator, port: number, host = "127
         const limit = Math.max(1, Math.min(200, Number(u.searchParams.get("limit") ?? 50) || 50));
         return json(res, 200, (await e.ledger.recent(e.network, limit)).map(({ resource: _r, ...s }) => s));
       }
-      if (req.method === "GET" && u.pathname === "/payment") {
+      const wanted = u.searchParams.get("network");
+      const f = wanted ? kaptraOf(wanted) : nets[0];
+      if (req.method === "GET" && !f) return json(res, 404, { error: "no such Kaptra network here" });
+      if (req.method === "GET" && f && u.pathname === "/payment") {
         const p = await f.payment(u.searchParams.get("merchant") ?? "", u.searchParams.get("invoiceId") ?? "");
         return p ? json(res, 200, p) : json(res, 404, { error: "not paid" });
       }
       const mm = /^\/merchant\/([^/]+)(\/payments)?$/.exec(u.pathname);
-      if (req.method === "GET" && mm) {
+      if (req.method === "GET" && f && mm) {
         const addr = decodeURIComponent(mm[1]);
         return json(res, 200, mm[2] ? await f.merchantPayments(addr) : { ...(await f.merchantStats(addr)), feeBps: await f.feeBps() });
       }
@@ -458,7 +503,7 @@ export function serveFacilitator(f: KaptraFacilitator, port: number, host = "127
         const b = await readJson(req);
         if (!b?.paymentPayload || !b?.paymentRequirements) return json(res, 400, { isValid: false, success: false, invalidReason: "invalid_payload", errorReason: "invalid_payload" });
         const net = b.paymentRequirements?.network;
-        const g: Facilitator = isEvmNetwork(net) ? (evmOf(net) ?? f) : f; // an unknown EVM network gets invalid_network from f
+        const g: Facilitator = evmOf(net) ?? kaptraOf(net) ?? nets[0]; // an unknown network gets invalid_network from the first
         const out = u.pathname === "/verify" ? await g.verify(b.paymentPayload, b.paymentRequirements) : await g.settle(b.paymentPayload, b.paymentRequirements);
         return json(res, 200, out);
       }

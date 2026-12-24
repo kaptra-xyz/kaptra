@@ -5,6 +5,7 @@
 // https://pay.kaptra.xyz/demo/):
 //   GET  /demo/api/report  a paid data API (network report), price DEMO_PRICE_KPTR, x402 paywall
 //   GET  /demo/info        free: who sells, who pays, the agent's limits, recent payments
+//   GET  /demo/api/mainnet-report  the same API for real dollars (KUSDT/KUSDC) on the main network, when DEMO_MAINNET_SELLER is set
 //   POST /demo/run         the demo agent buys one report: 402 -> signs -> facilitator settles -> data
 // The agent key holds no money. The demo owner gives it an on-chain budget
 // (x/agent): per payment, per day, only to the demo seller. The chain refuses
@@ -15,6 +16,7 @@
 //   DEMO_LISTEN (default 127.0.0.1:4021)          DEMO_PUBLIC_URL (default https://pay.kaptra.xyz/demo)
 //   DEMO_OWNER_MNEMONIC  DEMO_AGENT_MNEMONIC  DEMO_SELLER_MNEMONIC   (or *_FILE)
 //   DEMO_PRICE_KPTR (0.01)  DEMO_DAILY_KPTR (20)  DEMO_EXPLORER (https://block.kaptra.xyz)
+// Main network (optional): DEMO_MAINNET_SELLER (kptr1... that receives the money; no key here), DEMO_MAINNET_PRICE_USD (0.01), KAPTRA_MAINNET_RPC
 // Arc (optional): the same API also takes USDC on Circle's Arc, and POST /demo/run?network=arc
 // makes the demo agent pay there from its own Arc key, within a local budget.
 //   DEMO_ARC_SELLER (0x address)  DEMO_ARC_AGENT_KEY (0x key, or _FILE)  DEMO_ARC_PRICE_USDC (0.001)
@@ -101,18 +103,32 @@ const paywall = kaptraPaywall({
   evm: ARC_SELLER ? [{ payTo: ARC_SELLER, usdc: arcPrice, network: arcNetwork }] : undefined,
 });
 
-async function report() {
-  const st = await comet.status();
-  const vals = await comet.validatorsAll(st.syncInfo.latestBlockHeight);
+// ---- the same API sold for real dollars: only an address here, the money goes straight to it
+const MAIN_SELLER = (env.DEMO_MAINNET_SELLER ?? "").trim();
+const mainPrice = env.DEMO_MAINNET_PRICE_USD ?? "0.01";
+const mainPaywall = MAIN_SELLER ? kaptraPaywall({
+  payTo: MAIN_SELLER, price: { usd: mainPrice }, facilitator, publicUrl: publicUrl.replace(/\/demo$/, ""),
+  description: "Kaptra main network report: height, block time, validators", serviceName: "kaptra-mainnet-report",
+  mimeType: "application/json", maxTimeoutSeconds: 60,
+}) : undefined;
+let mainComet;
+async function mainReport() {
+  mainComet ??= await Comet38Client.connect(env.KAPTRA_MAINNET_RPC ?? "http://127.0.0.1:37657");
+  return report(mainComet, `${facUrl}/merchant/${MAIN_SELLER}?network=cosmos:kaptra-mainnet-1`, MAIN_SELLER);
+}
+
+async function report(c = comet, statsUrl = `${facUrl}/merchant/${SELLER}`, seller = SELLER) {
+  const st = await c.status();
+  const vals = await c.validatorsAll(st.syncInfo.latestBlockHeight);
   let stats = {};
-  try { stats = await (await fetch(`${facUrl}/merchant/${SELLER}`)).json(); } catch { /* optional */ }
+  try { stats = await (await fetch(statsUrl)).json(); } catch { /* optional */ }
   return {
     network: st.nodeInfo.network,
     height: st.syncInfo.latestBlockHeight,
     block_time: st.syncInfo.latestBlockTime.toISOString(),
     validators: vals.validators.length,
     voting_power: vals.validators.reduce((s, v) => s + Number(v.votingPower), 0),
-    demo_seller: { address: SELLER, ...stats },
+    demo_seller: { address: seller, ...stats },
     sold_at: new Date().toISOString(),
   };
 }
@@ -237,6 +253,11 @@ const server = createServer(async (req, res) => {
         if (err) return send(res, 500, { error: String(err?.message ?? err) });
         send(res, 200, { ...(await report()), paid: req.kaptraPayment });
       });
+    }
+    if (req.method === "GET" && path === "/api/mainnet-report" && mainPaywall) {
+      // read the report first: nobody pays for an answer we can't give
+      let data; try { data = await mainReport(); } catch (e) { mainComet = undefined; return send(res, 503, { error: "the main network node does not answer, nothing was charged" }); }
+      return mainPaywall(req, res, (err) => (err ? send(res, 500, { error: String(err?.message ?? err) }) : send(res, 200, { ...data, paid: req.kaptraPayment })));
     }
     if (req.method === "GET" && path === "/info") return send(res, 200, await info());
     if (req.method === "GET" && path === "/health") return send(res, 200, { ok: true });

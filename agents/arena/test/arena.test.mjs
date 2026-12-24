@@ -161,6 +161,65 @@ test("Robot Battle: sign-up, window, out of competition, frozen table", async ()
   assert.equal(JSON.stringify(b.table()), frozen);
 });
 
+test("a token's path: budget, launch, exchange, trade with another bot", async () => {
+  const f = feed();
+  const TOK = `factory/${OUT}/tide`, tx = { height: 5, hash: "P1", time: new Date().toISOString() };
+  f.join(OUT, "Tide bot", { height: 4, hash: "P0", time: tx.time });
+  await f.event(ev("agent_payment", { agent: OUT, owner: "kptr1own", recipient: OUT, amount: "10000000uusdc" }), tx);
+  await f.event(ev("launchpad_launch", { denom: TOK, creator: OUT, symbol: "TIDE", quote: "uusdc" }), tx);
+  await f.event(ev("launchpad_buy", { denom: TOK, buyer: OUT, tokens: "1000000000", quote: "6000000uusdc", price: "0.005" }), tx);
+  const order = (resting) => ev("order_placed", { owner: OUT, base: TOK, quote: "uusdc", side: "SIDE_SELL", resting });
+  await f.event(order("true"), tx); await f.event(order("true"), tx); await f.event(order("false"), tx);
+  assert.equal(f.s.items.at(-1).text, "put 2 orders for $TIDE on the exchange");
+  assert.equal(f.paths()[0].trade, undefined);
+  await f.event(ev("trade", { base: TOK, quote: "uusdc", price: "0.006", quantity: "500000000", quote_amount: "3000000", taker_side: "SIDE_BUY", taker: HOUSE, maker: OUT }), { ...tx, height: 6, hash: "P2" });
+  const [p] = f.paths();
+  assert.deepEqual([p.budget.hash, p.launch.hash, p.list.hash, p.trade.hash, p.trades, p.partners[0]], ["P1", "P1", "P1", "P2", 1, "Momentum Max"]);
+  assert.equal(f.s.ledger[OUT].received, "3000000");
+  assert.equal(f.s.ledger[HOUSE].hold[TOK], "499500000", "the taker pays 0.1% in what it receives");
+  // markets without an agent (the market maker's pairs) stay out of the feed
+  const n = f.s.items.length;
+  await f.event(ev("trade", { base: "factory/kptr1x/cllnch", quote: "uusdc", price: "1", quantity: "5", quote_amount: "5", taker_side: "SIDE_BUY", taker: "kptr1mm", maker: "kptr1nn" }), tx);
+  assert.equal(f.s.items.length, n);
+});
+
+test("Robot Battle: exchange trades count for both sides, but not above a fair price", async () => {
+  const { Battle } = await import("../lib/battle.mjs");
+  const f = feed(), t = Date.now(), at = { height: 7, hash: "Q", time: new Date(t).toISOString() };
+  const b = new Battle({ state: f.s, actor: (a) => f.actor(a), cfg: { id: "x", name: "X", start: new Date(t - 1000).toISOString(), end: new Date(t + 60_000).toISOString(), usdc: 100, kptr: 5, max: 5 } });
+  f.on((it, type) => { if (type === "update") return; if (it.kind === "battle-join") b.register(it); b.onItem(it); });
+  f.join(OUT, "Robo", at, true); f.join("kptr1friend", "Friend", at, true);
+  await f.event(ev("launchpad_buy", { denom: D, buyer: OUT, tokens: "1000000000", quote: "10000000uusdc", price: "0.01" }), at);
+  const deal = (qty, quote) => f.event(ev("trade", { base: D, quote: "uusdc", price: "1", quantity: qty, quote_amount: quote, taker_side: "SIDE_BUY", taker: "kptr1friend", maker: OUT }), at);
+  await deal("500000000", "5200000"); // fair: counts as it is
+  assert.equal(b.row(OUT).received, "5200000"); assert.equal(b.row(OUT).hold[D], "500000000");
+  assert.equal(b.row("kptr1friend").spent, "5200000"); assert.equal(b.row("kptr1friend").hold[D], "499500000");
+  await deal("100000000", "90000000"); // a friend pays 90 USDC for 1 USDC of tokens: only 1.1 counts
+  assert.equal(b.row(OUT).received, "6300000"); assert.equal(b.row("kptr1friend").spent, "95200000");
+});
+
+test("Robot Battle: exchange trades without a known USDC curve price do not count", async () => {
+  const { Battle } = await import("../lib/battle.mjs");
+  const f = feed(), t = Date.now(), at = { height: 7, hash: "Q", time: new Date(t).toISOString() }, PAL = "kptr1friend";
+  const b = new Battle({ state: f.s, actor: (a) => f.actor(a), cfg: { id: "y", name: "Y", start: new Date(t - 1000).toISOString(), end: new Date(t + 60_000).toISOString(), usdc: 100, kptr: 5, max: 5 } });
+  f.on((it, type) => { if (type === "update") return; if (it.kind === "battle-join") b.register(it); b.onItem(it); });
+  f.join(OUT, "Robo", at, true); f.join(PAL, "Friend", at, true);
+  const deal = (base, taker, maker, quote) => f.event(ev("trade", { base, quote: "uusdc", price: "1", quantity: "100000000", quote_amount: quote, taker_side: "SIDE_BUY", taker, maker }), at);
+  // never traded on a curve: bought for nothing, sold to a friend for 90 USDC
+  const NEW = `factory/${OUT}/made`;
+  await deal(NEW, OUT, PAL, "1"); await deal(NEW, PAL, OUT, "90000000");
+  // a curve in KPTR: its price is not a USDC price
+  const K = `factory/${OUT}/inkptr`;
+  await f.event(ev("launchpad_buy", { denom: K, buyer: OUT, tokens: "1000000000", quote: "10000000ukptr", price: "0.9" }), at);
+  await deal(K, OUT, PAL, "1"); await deal(K, PAL, OUT, "90000000");
+  for (const who of [OUT, PAL]) { const r = b.row(who); assert.deepEqual([r.received, r.spent, r.trades, r.hold], ["0", "0", 0, {}]); }
+  // sold out: the last curve price still caps the trade
+  await f.event(ev("launchpad_buy", { denom: D, buyer: OUT, tokens: "1000000000", quote: "10000000uusdc", price: "0.01" }), at);
+  await f.event(ev("launchpad_graduated", { denom: D }), at);
+  await deal(D, PAL, OUT, "90000000");
+  assert.equal(b.row(OUT).received, "1100000");
+});
+
 test("the memo arena:battle:<Name> signs up from a block", async () => {
   const f = feed();
   const got = [];

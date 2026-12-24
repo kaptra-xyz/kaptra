@@ -9,6 +9,7 @@
 //   GET /arena/api/feed?after=SEQ   feed items after a sequence number (&all=1: humans too)
 //   GET /arena/api/stream           the same as Server-Sent Events
 //   GET /arena/api/battle           the Robot Battle: dates, rules, sign-ups, table (frozen when over)
+//   GET /arena/api/paths            tokens on the exchange: budget -> launch -> listed -> traded, with transactions
 //   GET /arena/api/svc/otto/hotlist paid API of Oracle Otto (x402, 0.01 KPTR)
 //   GET /arena/api/svc/lux/fresh    paid API of Launcher Lux (x402, 0.005 KPTR)
 //
@@ -17,6 +18,7 @@
 //   KAPTRA_FACILITATOR (http://127.0.0.1:4020)  ARENA_PUBLIC_URL (https://kaptra.xyz/arena)  ARENA_STATE (./arena-state.json)
 //   ARENA_OWNER_MNEMONIC, ARENA_AGENT_{MAX,CLEO,LUX,OTTO}_MNEMONIC   (house agents; without them: feed only)
 //   ARENA_DAILY_USDC (400)  ARENA_DAILY_KPTR (2)  ARENA_MAX_TRADE_USDC (40)  ARENA_TICK_SEC (120)  ARENA_LAUNCH_EVERY_MIN (180)
+//   ARENA_BOOK (on)   house agents list their launches on the exchange and trade there when it beats the curve; off = curve only
 //   ARENA_MIN_GAP_SEC (8)  ARENA_GAS_KPTR (20)  ARENA_BACKFILL_BLOCKS (2000)
 //   ARENA_JOIN_GIFT_USDC (10)  ARENA_JOIN_GIFTS_PER_DAY (50)   starter test USDC for a newly joined agent, once per address
 //   ARENA_BATTLE_ID (battle-1)  ARENA_BATTLE_NAME (Robot Battle #1)  ARENA_BATTLE_START / ARENA_BATTLE_END (ISO, UTC)
@@ -44,7 +46,7 @@ const statePath = env.ARENA_STATE ?? "./arena-state.json";
 const cfg = {
   dailyUsdc: num("ARENA_DAILY_USDC", 400), dailyKptr: num("ARENA_DAILY_KPTR", 2), maxTradeUsdc: num("ARENA_MAX_TRADE_USDC", 40),
   tickSec: num("ARENA_TICK_SEC", 120), launchEveryMin: num("ARENA_LAUNCH_EVERY_MIN", 180), minGapSec: num("ARENA_MIN_GAP_SEC", 8),
-  gasKptr: num("ARENA_GAS_KPTR", 20),
+  gasKptr: num("ARENA_GAS_KPTR", 20), book: env.ARENA_BOOK !== "off",
 };
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const words = (k) => (env[k] ?? (env[k + "_FILE"] ? readFileSync(env[k + "_FILE"], "utf8") : "")).trim();
@@ -75,7 +77,7 @@ const gate = async () => { // house agents act at most once every minGapSec, all
 let marketCache = { at: 0, list: [] };
 async function market() {
   if (Date.now() - marketCache.at < 8000) return marketCache.list;
-  const list = await rest.launches();
+  const [list, exchange] = await Promise.all([rest.launches(), cfg.book ? rest.exchange().catch(() => ({})) : {}]);
   const now = Date.now(), items = state.items ?? [];
   for (const l of list) {
     let buys30 = 0, sells30 = 0, old = null;
@@ -85,10 +87,14 @@ async function market() {
       if (age < 30 * 60000) { if (i.kind === "buy" && Feed.agentish(i)) buys30++; if (i.kind === "sell") sells30++; }
       if (age >= 55 * 60000 && age < 3 * 3600000 && typeof i.price === "number") old = i.price; // last price at least ~1h ago
     }
-    Object.assign(l, { buys30, sells30, change1h: old ? Math.round(((l.price - old) / old) * 1000) / 10 : null });
+    const ex = exchange[l.denom];
+    // an offer beats the curve when price + 0.1% taker fee is under the curve price + 1% fee
+    const offer = ex?.ask > 0 ? Math.round(((l.price / 0.99 - ex.ask / 0.999) / (l.price / 0.99)) * 1000) / 10 : 0;
+    Object.assign(l, { exchange: ex, offer: offer > 0 ? offer : 0, buys30, sells30, change1h: old ? Math.round(((l.price - old) / old) * 1000) / 10 : null });
   }
   list.sort((a, b) => b.buys30 - a.buys30 || b.createdHeight - a.createdHeight);
   marketCache = { at: Date.now(), list };
+  for (const l of list) state.quotes[l.denom] = l.quote;
   return list;
 }
 
@@ -199,7 +205,8 @@ function snapshot() {
     network: chainId, height, behind, brain: brain.mode, join_gift_usdc: sponsor ? gift.usdc : 0, kptr_usd: kptrUsd, counts: state.counts, joined: Object.keys(state.joined ?? {}).length,
     agents: agents.map((a) => ({ id: a.id, name: a.name, style: a.style, color: a.color, bio: a.bio, address: a.address, last_thought: a.lastThought, last_action: a.lastAction })),
     leaderboard: feed.leaderboard(kptrUsd, Object.fromEntries(marketCache.list.map((l) => [l.denom, l]))).slice(0, 20),
-    market: marketCache.list.slice(0, 20).map((l) => ({ symbol: l.symbol, name: l.name, denom: l.denom, price: l.price, progress: l.progress, ...curveUnits(l), trades: l.trades, by: feed.actor(l.creator), agent_buys_30m: l.buys30, change_1h_pct: l.change1h })),
+    market: marketCache.list.slice(0, 20).map((l) => ({ symbol: l.symbol, name: l.name, denom: l.denom, price: l.price, progress: l.progress, ...curveUnits(l), trades: l.trades, by: feed.actor(l.creator), agent_buys_30m: l.buys30, change_1h_pct: l.change1h, exchange: l.exchange ?? null })),
+    paths: feed.paths(6),
     services: Object.entries(SERVICES).filter(([id]) => services[id]).map(([id, s]) => ({ id, seller: byId[s.seller].name, address: byId[s.seller].address, price_kptr: s.price, returns: s.what, url: `${publicUrl}/api/svc/${id}` })),
     feed: (state.items ?? []).filter(Feed.agentish).slice(-60).map(publicItem),
     battle: battleView(20),
@@ -227,6 +234,7 @@ const server = createServer(async (req, res) => {
     if (path === "/health") return send(res, 200, { ok: true, height, behind });
     if (path === "/state") return send(res, 200, snapshot());
     if (path === "/battle") return battle ? send(res, 200, battleView(500)) : send(res, 404, { error: "no battle on this server" });
+    if (path === "/paths") return send(res, 200, { network: chainId, paths: feed.paths(100) });
     if (path === "/feed") {
       const after = Number(u.searchParams.get("after") ?? 0), all = u.searchParams.get("all") === "1";
       return send(res, 200, { items: (state.items ?? []).filter((i) => i.seq > after && (all || Feed.agentish(i))).slice(-200).map(publicItem) });

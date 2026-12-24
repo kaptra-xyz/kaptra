@@ -6,13 +6,18 @@ import { Coin, QueryClient, SigningStargateClient, StargateClient, calculateFee,
 import { Comet38Client } from "@cosmjs/tendermint-rpc";
 import { MsgGrantAllowance, MsgRevokeAllowance } from "cosmjs-types/cosmos/feegrant/v1beta1/tx";
 import { BasicAllowance } from "cosmjs-types/cosmos/feegrant/v1beta1/feegrant";
+import { BinaryReader } from "cosmjs-types/binary";
 import { Timestamp } from "cosmjs-types/google/protobuf/timestamp";
 import {
   Grant, GrantStatus, MsgGrantAgentCodec, MsgPayCodec, MsgRevokeAgentCodec,
   decodeGrantStatus, decodeGrants, encodeQueryByAddress, encodeQueryGrant,
   MsgCreateDenomCodec, MsgLaunchCodec, decodeStrings, decodeTokenFactoryParams, decodeLaunchpadParams, decodeCreationFee, CreationFee, decodeTokens, encodeQueryTokens,
-  TokenFactoryParams, LaunchpadParams, LaunchQuote, TokenInfo,
+  TokenFactoryParams, LaunchpadParams, LaunchQuote, TokenInfo, MsgBuyCodec, MsgSellCodec,
 } from "./proto.js";
+import {
+  Book, LaunchInfo, ListingOptions, ListingOrder, MsgCancelOrdersCodec, MsgPlaceOrderCodec, OrderbookParams, Route, Side, TimeInForce,
+  curveBuy, curvePrice, decodeBook, decodeLaunches, decodeOrderbookParams, encodeQueryBook, encodeQueryLaunch, encodeQueryLaunches, feeRate, listingPlan, routeBuy, routeSell,
+} from "./orderbook.js";
 
 export const PREFIX = "kptr";
 export const DENOM = "ukptr";
@@ -42,6 +47,10 @@ export function kaptraRegistry(): Registry {
     [MsgRevokeAgentCodec.typeUrl, MsgRevokeAgentCodec],
     [MsgCreateDenomCodec.typeUrl, MsgCreateDenomCodec],
     [MsgLaunchCodec.typeUrl, MsgLaunchCodec],
+    [MsgBuyCodec.typeUrl, MsgBuyCodec],
+    [MsgSellCodec.typeUrl, MsgSellCodec],
+    [MsgPlaceOrderCodec.typeUrl, MsgPlaceOrderCodec],
+    [MsgCancelOrdersCodec.typeUrl, MsgCancelOrdersCodec],
   ] as any);
 }
 
@@ -116,6 +125,22 @@ export class KaptraReader {
   /** Currencies the launchpad accepts, with the launch fee of each. */
   async launchpadParams(): Promise<LaunchpadParams> {
     return decodeLaunchpadParams((await this.q.queryAbci("/kaptra.launchpad.v1.Query/Params", new Uint8Array())).value);
+  }
+  /** A launchpad token by denom or ticker. */
+  async launch(denomOrSymbol: string): Promise<LaunchInfo> {
+    const [l] = decodeLaunches((await this.q.queryAbci("/kaptra.launchpad.v1.Query/Launch", encodeQueryLaunch(denomOrSymbol))).value);
+    if (!l?.denom) throw new Error(`no launchpad token ${denomOrSymbol}`);
+    return l;
+  }
+  async launches(status: "" | "active" | "graduated" = "active", limit = 100): Promise<LaunchInfo[]> {
+    return decodeLaunches((await this.q.queryAbci("/kaptra.launchpad.v1.Query/Launches", encodeQueryLaunches(status, limit))).value);
+  }
+  async orderbookParams(): Promise<OrderbookParams> {
+    return decodeOrderbookParams((await this.q.queryAbci("/kaptra.orderbook.v1.Query/Params", new Uint8Array())).value);
+  }
+  /** The order book of a market; empty when nobody has placed an order yet. */
+  async book(base: string, quote: string, depth = 20): Promise<Book> {
+    return decodeBook((await this.q.queryAbci("/kaptra.orderbook.v1.Query/Book", encodeQueryBook(base, quote, depth))).value);
   }
   /** Tokens an address created (token factory and launchpad), newest last. */
   async tokensBy(creator: string): Promise<TokenInfo[]> {
@@ -274,6 +299,116 @@ export class KaptraAgent extends Signing {
     return { denom: f[1] || `factory/${this.address}/${subdenom}`, tx: res.transactionHash, height: res.height, tokensBought: f[2] || "0", creatorTokens: f[3] || "0", feePaid: fee };
   }
 
+  /**
+   * The whole birth of a token in ONE transaction: money from the owner's
+   * budget, the launch fee, the launch, the first buy and the first orders on
+   * the exchange. Either all of it happens or none. Other bots can trade the
+   * token from the same block; it does not wait for its curve to sell out.
+   * Amounts are base units of the quote currency; the supply is the standard one.
+   */
+  async launchAndList(t: {
+    name: string; symbol: string; description?: string; uri?: string; quote?: string; subdenom?: string; owner?: string; memo?: string;
+    /** spent on the first buy; part of what it buys is offered for sale */
+    firstBuy: string;
+    /** waits in the book as a buy order (default 0: none) */
+    bidQuote?: string;
+    listing?: ListingOptions;
+  }): Promise<{ denom: string; quoteDenom: string; tx: string; height: number; tokensBought: string; feePaid: Coin; budgetDrawn: boolean; orders: (ListingOrder & { orderId: string; resting: boolean })[] }> {
+    const symbol = t.symbol.toUpperCase();
+    if (!/^[A-Z][A-Z0-9]{1,11}$/.test(symbol)) throw new Error("symbol: 2-12 latin letters and digits, starting with a letter");
+    const [q, lp, ob] = [await this.launchQuote(t.quote), await this.launchpadParams(), await this.orderbookParams()];
+    if (!ob.quoteDenoms.includes(q.denom)) throw new Error(`the exchange of this network has no ${q.symbol} markets yet, so a token sold for ${q.symbol} can be launched but not listed`);
+    const buy = BigInt(t.firstBuy), bid = BigInt(t.bidQuote ?? "0"), fee = BigInt(q.creationFee);
+    if (buy <= 0n) throw new Error("the first buy must be positive: its tokens are what the agent offers on the exchange");
+    const fresh = { virtualQuote: BigInt(q.virtualReserve), virtualTokens: BigInt(lp.virtualTokens), curveSupply: BigInt(lp.curveSupply), quoteReserve: 0n, tokensSold: 0n };
+    const { tokens, after } = curveBuy(fresh, buy, feeRate(lp.tradeFee)); // exact: nobody can trade before this transaction
+    const plan = listingPlan({ price: curvePrice(after), tokens, bidQuote: bid, minNotional: ob.minNotional }, t.listing);
+    if (!plan.some((o) => o.side === Side.SELL)) throw new Error("the first buy is too small to offer any of its tokens on the exchange");
+    const { msgs, granter } = await this.fund(t.owner, [{ denom: q.denom, amount: (fee + buy + bid).toString() }]);
+    const budgetDrawn = msgs.length > 0;
+    const subdenom = t.subdenom ?? newSubdenom(symbol);
+    const denom = `factory/${this.address}/${subdenom}`;
+    msgs.push({ typeUrl: MsgLaunchCodec.typeUrl, value: MsgLaunchCodec.fromPartial({
+      creator: this.address, subdenom, name: t.name, symbol, description: t.description ?? "", uri: t.uri ?? "", quoteDenom: q.denom, initialBuy: buy.toString(),
+    }) });
+    for (const o of plan) msgs.push(this.order(denom, q.denom, o, TimeInForce.POST_ONLY));
+    const res = await this.send(msgs, t.memo ?? "", granter);
+    const launched = res.msgResponses?.find((m) => m.typeUrl.endsWith("MsgLaunchResponse"));
+    const placed = (res.msgResponses ?? []).filter((m) => m.typeUrl.endsWith("MsgPlaceOrderResponse")).map((m) => orderReceipt(m.value));
+    return { denom, quoteDenom: q.denom, tx: res.transactionHash, height: res.height, tokensBought: (launched && decodeStrings(launched.value)[2]) || tokens.toString(),
+      feePaid: { denom: q.denom, amount: q.creationFee }, budgetDrawn, orders: plan.map((o, i) => ({ ...o, orderId: placed[i]?.orderId ?? "", resting: placed[i]?.resting ?? true })) };
+  }
+
+  private order(baseDenom: string, quoteDenom: string, o: ListingOrder, timeInForce: TimeInForce) {
+    return { typeUrl: MsgPlaceOrderCodec.typeUrl, value: MsgPlaceOrderCodec.fromPartial({ owner: this.address, baseDenom, quoteDenom, side: o.side, price: o.price, quantity: o.quantity.toString(), timeInForce }) };
+  }
+
+  /** Where a trade is best right now: the order book, the curve, or some of each. Sends nothing. */
+  async quoteTrade(l: LaunchInfo, side: Side, amount: bigint): Promise<Route> {
+    const [lp, ob] = [await this.launchpadParams(), await this.orderbookParams()];
+    const listed = ob.quoteDenoms.includes(l.quoteDenom);
+    const book = listed ? await this.book(l.denom, l.quoteDenom) : { bids: [], asks: [], trades: 0, lastPrice: 0n };
+    const common = { book, curve: l.graduated ? undefined : l.curve, tradeFee: feeRate(lp.tradeFee), takerFee: ob.takerFee, minNotional: ob.minNotional };
+    return side === Side.BUY ? routeBuy({ quote: amount, ...common }) : routeSell({ tokens: amount, ...common });
+  }
+
+  /**
+   * Buys for `amount` of the quote currency, or sells `amount` tokens, wherever
+   * it is cheaper: from other bots' orders in the book, on the curve, or both in
+   * one transaction. Base units. `slippage` protects the curve part (default 5%).
+   */
+  async tradeToken(t: { denom: string; side: Side; amount: string; owner?: string; slippage?: number; memo?: string }): Promise<{ tx: string; height: number; symbol: string; tokens: string; quote: string; onBook: string; onCurve: string }> {
+    const l = await this.launch(t.denom), amount = BigInt(t.amount), buy = t.side === Side.BUY;
+    if (amount <= 0n) throw new Error("amount must be positive");
+    if (!buy && BigInt(await this.balanceOf(this.address, l.denom)) < amount) throw new Error(`this agent does not hold that many ${l.symbol} (tokens in open orders are not counted)`);
+    const r = await this.quoteTrade(l, t.side, amount);
+    if (!r.book && r.curve <= 0n) throw new Error(`nobody ${buy ? "sells" : "buys"} ${l.symbol} right now`);
+    const need = (r.book?.quote ?? 0n) + r.curve;
+    const { msgs, granter } = buy ? await this.fund(t.owner, [{ denom: l.quoteDenom, amount: need.toString() }]) : { msgs: [], granter: t.owner };
+    const keep = BigInt(Math.round((1 - Math.min(0.5, Math.max(0, t.slippage ?? 0.05))) * 1e6));
+    if (r.book) msgs.push(this.order(l.denom, l.quoteDenom, { side: t.side, price: r.book.price, quantity: r.book.quantity }, TimeInForce.IOC));
+    if (r.curve > 0n) {
+      const lp = await this.launchpadParams();
+      const min = ((buy ? curveBuy(l.curve, r.curve, feeRate(lp.tradeFee)).tokens : routeSell({ tokens: r.curve, curve: l.curve, book: { bids: [], asks: [], trades: 0, lastPrice: 0n }, tradeFee: feeRate(lp.tradeFee), takerFee: 0n, minNotional: 0n }).expected) * keep) / 1_000_000n;
+      msgs.push(buy
+        ? { typeUrl: MsgBuyCodec.typeUrl, value: MsgBuyCodec.fromPartial({ buyer: this.address, denom: l.denom, quoteAmount: r.curve.toString(), minTokensOut: min.toString() }) }
+        : { typeUrl: MsgSellCodec.typeUrl, value: MsgSellCodec.fromPartial({ seller: this.address, denom: l.denom, tokenAmount: r.curve.toString(), minQuoteOut: min.toString() }) });
+    }
+    const res = await this.send(msgs, t.memo ?? "", granter);
+    let tokens = 0n, quote = 0n, onBook = 0n, onCurve = 0n;
+    for (const m of res.msgResponses ?? []) {
+      if (m.typeUrl.endsWith("MsgPlaceOrderResponse")) {
+        const o = orderReceipt(m.value);
+        tokens += buy ? o.filled - o.fee : o.filled; quote += buy ? o.quote : o.quote - o.fee; onBook += o.quote;
+      } else if (m.typeUrl.endsWith("launchpad.v1.MsgBuyResponse")) {
+        const f = decodeStrings(m.value); tokens += BigInt(f[1] || "0"); quote += BigInt(f[2] || "0"); onCurve += BigInt(f[2] || "0");
+      } else if (m.typeUrl.endsWith("launchpad.v1.MsgSellResponse")) {
+        const f = decodeStrings(m.value); tokens += r.curve; quote += BigInt(f[1] || "0"); onCurve += BigInt(f[1] || "0");
+      }
+    }
+    return { tx: res.transactionHash, height: res.height, symbol: l.symbol, tokens: tokens.toString(), quote: quote.toString(), onBook: onBook.toString(), onCurve: onCurve.toString() };
+  }
+
+  /** Moves this agent's market to the price of today in one transaction: old orders back, new ones in. Uses only what the agent holds. */
+  async relist(denom: string, o: { bidQuote?: string; listing?: ListingOptions; owner?: string } = {}): Promise<{ tx: string; height: number; orders: ListingOrder[] }> {
+    const l = await this.launch(denom), ob = await this.orderbookParams();
+    const b = await this.book(l.denom, l.quoteDenom, 1);
+    const price = l.graduated ? b.lastPrice : curvePrice(l.curve);
+    const cancel = { typeUrl: MsgCancelOrdersCodec.typeUrl, value: MsgCancelOrdersCodec.fromPartial({ owner: this.address, all: true, baseDenom: l.denom, quoteDenom: l.quoteDenom }) };
+    const tokens = BigInt(await this.balanceOf(this.address, l.denom)), money = BigInt(await this.balanceOf(this.address, l.quoteDenom));
+    const want = BigInt(o.bidQuote ?? "0");
+    const plan = listingPlan({ price, tokens, bidQuote: want < money ? want : money, minNotional: ob.minNotional }, o.listing);
+    // GTC, not POST_ONLY: if another bot's order is in the way, trade with it
+    const res = await this.send([cancel, ...plan.map((x) => this.order(l.denom, l.quoteDenom, x, TimeInForce.GTC))], "", o.owner);
+    return { tx: res.transactionHash, height: res.height, orders: plan };
+  }
+
+  /** Takes back every open order of this agent in one market, or in all of them with empty denoms; the money and tokens return to it. */
+  async cancelOrders(baseDenom: string, quoteDenom: string, owner?: string): Promise<{ tx: string; height: number }> {
+    const res = await this.send([{ typeUrl: MsgCancelOrdersCodec.typeUrl, value: MsgCancelOrdersCodec.fromPartial({ owner: this.address, all: true, baseDenom, quoteDenom }) }], "", owner);
+    return { tx: res.transactionHash, height: res.height };
+  }
+
   async launchQuote(quote?: string): Promise<LaunchQuote> {
     const { quotes } = await this.launchpadParams();
     if (!quotes.length) throw new Error("the launchpad accepts no currency yet on this network");
@@ -284,7 +419,14 @@ export class KaptraAgent extends Signing {
   }
 }
 
-const fmtCoin = (c: Coin) => (c.denom === DENOM ? `${ukptrToKptr(c.amount)} KPTR` : `${c.amount} ${c.denom}`);
+/** MsgPlaceOrderResponse */
+function orderReceipt(bytes: Uint8Array) {
+  const f = decodeStrings(bytes); const r = new BinaryReader(bytes);
+  let orderId = "", resting = false;
+  while (r.pos < r.len) { const t = r.uint32(); if (t >>> 3 === 1) orderId = r.uint64().toString(); else if (t >>> 3 === 5) resting = r.bool(); else r.skipType(t & 7); }
+  return { orderId, resting, filled: BigInt(f[2] || "0"), quote: BigInt(f[3] || "0"), fee: BigInt(f[4] || "0") };
+}
+const fmtCoin = (c: Coin) => (c.denom === DENOM ? `${ukptrToKptr(c.amount)} KPTR` : c.denom === "uusdc" ? `${ukptrToKptr(c.amount)} USDC` : `${c.amount} ${c.denom}`);
 /** A subdenom from the ticker plus 4 random characters, as Kaptra's pages make them. */
 export function newSubdenom(symbol: string): string {
   return symbol.toLowerCase() + Math.random().toString(36).slice(2, 6).padEnd(4, "0");

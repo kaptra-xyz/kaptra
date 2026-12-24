@@ -7,7 +7,11 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { KaptraOwner, KaptraAgent, newAgentMnemonic } from "../dist/index.js";
 import { Store } from "../../../review/src/store.mjs";
 import { Review } from "../../../review/src/service.mjs";
@@ -46,9 +50,11 @@ await o.grantAgent(agent.address, { dailyKptr: "150", otherLimits: [{ denom: "uu
 
 const transport = new StdioClientTransport({
   command: process.execPath, args: [fileURLToPath(new URL("../dist/mcp.js", import.meta.url))],
-  env: { ...process.env, KAPTRA_RPC: rpc, KAPTRA_AGENT_MNEMONIC: agent.mnemonic, KAPTRA_REVIEW_URL: reviewUrl, KAPTRA_MAX_TOKENS_PER_DAY: "2", KAPTRA_AGENT_NAME: "e2e-bot" },
+  env: { ...process.env, KAPTRA_RPC: rpc, KAPTRA_AGENT_MNEMONIC: agent.mnemonic, HOME: mkdtempSync(join(tmpdir(), "mcp-")), KAPTRA_REVIEW_URL: reviewUrl, KAPTRA_MAX_TOKENS_PER_DAY: "2", KAPTRA_AGENT_NAME: "e2e-bot" },
 });
-const mcp = new Client({ name: "e2e", version: "0" });
+const mcp = new Client({ name: "e2e", version: "0" }, { capabilities: { elicitation: {} } });
+let asked = 0, answer = "accept"; // the person who confirms larger payments
+mcp.setRequestHandler(ElicitRequestSchema, async (r) => { asked++; console.log(`  ? ${r.params.message.replace(/\n/g, " ")} -> ${answer}`); return answer === "accept" ? { action: answer, content: {} } : { action: answer }; });
 await mcp.connect(transport);
 const call = async (name, args = {}) => {
   const r = await mcp.callTool({ name, arguments: args });
@@ -60,7 +66,7 @@ const call = async (name, args = {}) => {
 try {
   step("Fees and limits");
   const fees = (await call("kaptra_token_fees")).json;
-  assert.equal(fees.token_factory_fee, "100 KPTR");
+  assert.equal(fees.token_factory_fee.agent_pays, "100 KPTR");
   assert.equal(fees.launchpad.currencies[0].symbol, "USDC");
   assert.equal(fees.tokens.left, 2);
 
@@ -74,6 +80,9 @@ try {
 
   step("Agent issues the token; the 100 KPTR fee comes from the owner's budget");
   const before = BigInt(await o.balance(owner.address));
+  answer = "decline";
+  assert.match((await call("kaptra_create_token", { symbol: AGC, supply: "1000000", fixed_supply: true })).text, /the person said no/);
+  answer = "accept";
   const made = (await call("kaptra_create_token", { symbol: AGC, supply: "1000000", fixed_supply: true })).json;
   assert.match(made.created, new RegExp(`^factory/${agent.address}/${AGC.toLowerCase()}`));
   const spent = before - BigInt(await o.balance(owner.address));
@@ -98,6 +107,29 @@ try {
   assert.match(launched.launched, /^factory\//);
   assert.equal(usdcBefore - BigInt(await o.balanceOf(owner.address, "uusdc")), 3_000_000n);
   assert.ok(BigInt(launched.bought) > 0n);
+
+  step("Another agent goes the whole way in one transaction: budget, launch, first buy, market on the exchange");
+  const a2 = await newAgentMnemonic();
+  await o.grantAgent(a2.address, { dailyKptr: "1", otherLimits: [{ denom: "uusdc", daily: "10000000" }], feeAllowanceKptr: "2", label: "launch bot" });
+  const bot = await KaptraAgent.connect({ rpc, mnemonic: a2.mnemonic });
+  const FULL = `F${tag}`;
+  await assert.rejects(bot.launchAndList({ name: "Too Big", symbol: FULL, firstBuy: "9000000", owner: owner.address }), /left today/);
+  const born = await bot.launchAndList({ name: "Full Path", symbol: FULL, firstBuy: "6000000", bidQuote: "2000000", owner: owner.address });
+  assert.ok(born.budgetDrawn && born.orders.length === 4 && born.orders.every((x) => x.orderId));
+  assert.equal(await bot.balanceOf(a2.address, "uusdc"), "0");
+
+  step("The first agent sees that market and trades with the other one through the MCP wallet");
+  const market = (await call("kaptra_token_market", { token: FULL })).json;
+  assert.equal(market.exchange.sellers.length, 3); assert.equal(market.exchange.buyers.length, 1);
+  const got = (await call("kaptra_trade_token", { side: "buy", token: FULL, amount: "2" })).json;
+  assert.ok(Number(got.with_other_traders_on_the_exchange) > 1, "the cheaper offer of the other agent is taken first");
+  assert.ok(Number(got.on_the_curve) > 0);
+  const sold = (await call("kaptra_trade_token", { side: "sell", token: FULL, amount: "all" })).json;
+  assert.ok(Number(sold.with_other_traders_on_the_exchange) > 0);
+  const before2 = BigInt(await bot.balanceOf(a2.address, "uusdc"));
+  assert.ok(before2 > 0n, "the seller was paid");
+  await bot.cancelOrders(born.denom, "uusdc", owner.address);
+  assert.equal((await call("kaptra_token_market", { token: FULL })).json.exchange.sellers.length, 0);
 
   step("Owner's limit of 2 tokens a day is reached");
   assert.match((await call("kaptra_launch_token", { symbol: AMG })).text, /2 token\(s\) a day/);

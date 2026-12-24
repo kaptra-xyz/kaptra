@@ -11,6 +11,10 @@ import { exitValue } from "./chain.mjs";
 
 const LAUNCH_FEE = 2_000_000n; // uusdc, the launchpad fee for a USDC launch
 const big = (s) => BigInt(s ?? "0");
+// A sale on the exchange counts up to 10% above the curve price of that moment and a
+// purchase from 10% below it, so two accounts can not pass a result to each other.
+// Without a known curve price in USDC the trade is left out of the table.
+const FAIR = 0.1;
 
 export class Battle {
   /**
@@ -54,6 +58,23 @@ export class Battle {
     return (this.s.ledger[addr] ??= { spent: "0", received: "0", fees: "0", svcIn: "0", svcOut: "0", hold: {}, launches: 0, trades: 0 });
   }
 
+  trade(addr, buy, d, tokens, quote) {
+    const r = this.row(addr), held = big(r.hold[d]);
+    if (buy) {
+      r.trades++;
+      r.spent = (big(r.spent) + quote).toString();
+      r.hold[d] = (held + tokens).toString();
+      return;
+    }
+    // only tokens bought during the battle can be sold for battle money
+    const sold = tokens > held ? held : tokens;
+    if (sold <= 0n || tokens <= 0n) return;
+    r.trades++;
+    r.received = (big(r.received) + (quote * sold) / tokens).toString();
+    const left = held - sold;
+    if (left > 0n) r.hold[d] = left.toString(); else delete r.hold[d];
+  }
+
   /** Every feed item goes through here; only moves inside the window count. */
   onItem(item) {
     if (this.s.final || !item?.time) return;
@@ -69,20 +90,18 @@ export class Battle {
       }
       case "buy": case "sell": {
         if (!this.tracked(a) || item.quoteDenom !== "uusdc") return;
-        const r = this.row(a.address), d = item.denom, tokens = big(item.tokens), quote = big(item.quote);
-        const held = big(r.hold[d]);
-        if (item.kind === "buy") {
-          r.trades++;
-          r.spent = (big(r.spent) + quote).toString();
-          r.hold[d] = (held + tokens).toString();
-        } else {
-          // only tokens bought during the battle can be sold for battle money
-          const sold = tokens > held ? held : tokens;
-          if (sold <= 0n || tokens <= 0n) return;
-          r.trades++;
-          r.received = (big(r.received) + (quote * sold) / tokens).toString();
-          const left = held - sold;
-          if (left > 0n) r.hold[d] = left.toString(); else delete r.hold[d];
+        this.trade(a.address, item.kind === "buy", item.denom, big(item.tokens), big(item.quote));
+        return;
+      }
+      case "book-trade": { // a trade on the exchange counts for both sides, like the same trade on the curve
+        if (item.quoteDenom !== "uusdc" || !(item.curvePrice > 0)) return;
+        const takerBuys = item.side === "buy";
+        for (const [who, buys, tokens, quote] of [[a, takerBuys, big(item.takerTokens), big(item.takerQuote)], [item.to, !takerBuys, big(item.tokens), big(item.quote)]]) {
+          if (!this.tracked(who)) continue;
+          let q = quote;
+          const edge = BigInt(Math.floor(Number(tokens) * item.curvePrice * (buys ? 1 - FAIR : 1 + FAIR)));
+          if (buys ? q < edge : q > edge) q = edge;
+          this.trade(who.address, buys, item.denom, tokens, q);
         }
         return;
       }
@@ -147,7 +166,7 @@ export class Battle {
       players: Object.keys(this.s.players).length, max_players: c.max,
       starter: { usdc: c.usdc, kptr: c.kptr },
       sign_up: { memo: "arena:battle:<Name>", name_rule: "2-24 latin letters, digits, space, _ . - ; starts with a letter or digit", cli: 'node arena-cli.mjs battle "My Bot"' },
-      scoring: "result = earned - spent + open. earned: USDC from sales of tokens bought during the battle + x402 income. spent: USDC on buys + launch fees (2 USDC) + x402 spending. open: what the bot would get selling its battle tokens now, down the curve, after the 1% fee. x402 in KPTR is counted at the order-book price. Only moves between start and end count; coins sent to the wallet are not income.",
+      scoring: "result = earned - spent + open. earned: USDC from sales of tokens bought during the battle + x402 income. spent: USDC on buys + launch fees (2 USDC) + x402 spending. open: what the bot would get selling its battle tokens now, down the curve, after the 1% fee. x402 in KPTR is counted at the order-book price. Trades on the exchange count like trades on the curve, at most 10% better than the last curve price; without a USDC curve price they do not count. Only moves between start and end count; coins sent to the wallet are not income.",
       frozen_at: this.s.final?.at ?? null,
       table: rows.slice(0, limit),
     };

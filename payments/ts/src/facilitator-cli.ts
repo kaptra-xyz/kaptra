@@ -6,6 +6,12 @@
 //   KAPTRA_CLAIMS_DIR  where settlement claims are kept (default ./claims).
 //                Every instance settling for the same merchants must share it.
 //   KAPTRA_REQUIRE_SETTLEMENT_ID=1  refuse settle requests without extra.settlementId
+// Kaptra's main network next to the first one (optional):
+//   KAPTRA_MAINNET_RPC            its node; the facilitator refuses a node of another chain
+//   KAPTRA_MAINNET_CHAIN_ID       default kaptra-mainnet-1
+//   KAPTRA_SPONSOR_MNEMONIC_FILE  key that pays the gas there for agents with dollars and no KPTR
+//   KAPTRA_SPONSOR_STATE          where its allowances are remembered (default ./sponsor.json)
+//   KAPTRA_SPONSOR_DAILY_KPTR     most KPTR in allowances per 24 hours (default 10)
 // Arc (all optional; Arc is off without a key):
 //   ARC_NETWORK          eip155:5042002 (testnet, default) or eip155:5042 (mainnet)
 //   ARC_RPC              default the network's public RPC
@@ -13,6 +19,7 @@
 //   ARC_LEDGER           settled Arc payments, one JSON line each (default ./arc-payments.jsonl)
 import { readFileSync } from "node:fs";
 import { FileClaimStore } from "./claims.js";
+import { FeegrantSponsor } from "./sponsor.js";
 import { EvmFacilitator, EvmLedger } from "./evm-facilitator.js";
 import { ARC_TESTNET, evmNetworkInfo } from "./evm.js";
 import { KaptraFacilitator, serveFacilitator } from "./facilitator.js";
@@ -44,5 +51,24 @@ if (arcKey) {
     console.error(`kaptra-facilitator: Arc is off: ${e?.shortMessage ?? e?.message ?? e}`);
   }
 }
-await serveFacilitator(f, port, host, evm);
+const nets = [f];
+const mainRpc = env.KAPTRA_MAINNET_RPC;
+if (mainRpc) {
+  const want = env.KAPTRA_MAINNET_CHAIN_ID ?? "kaptra-mainnet-1";
+  const words = env.KAPTRA_SPONSOR_MNEMONIC_FILE ? readFileSync(env.KAPTRA_SPONSOR_MNEMONIC_FILE, "utf8") : "";
+  const open = async () => {
+    const sponsor = words.trim() ? await FeegrantSponsor.connect({
+      rpc: mainRpc, mnemonic: words, stateFile: env.KAPTRA_SPONSOR_STATE ?? "sponsor.json",
+      dailyLimit: BigInt(Math.round(Number(env.KAPTRA_SPONSOR_DAILY_KPTR ?? "10") * 1e6)),
+    }) : undefined;
+    const m = await KaptraFacilitator.connect(mainRpc, { claims, requireSettlementId, sponsor });
+    if (m.chainId !== want) { m.disconnect(); throw new Error(`${mainRpc} is ${m.chainId}, not ${want}`); }
+    nets.push(m);
+    console.log(`kaptra-facilitator: ${m.network} via ${mainRpc}${sponsor ? `, gas sponsor ${sponsor.address} (${await sponsor.balance()}ukptr)` : ""}`);
+  };
+  // the first network keeps working while this node is down; try again every 30 s
+  const retry = () => open().catch((e: any) => { console.error(`kaptra-facilitator: main network not ready: ${e?.message ?? e}`); setTimeout(retry, 30_000); });
+  await retry();
+}
+await serveFacilitator(nets, port, host, evm);
 console.log(`kaptra-facilitator: ${f.network}, fee ${(await f.feeBps()) / 100}%, listening on http://${host}:${port}`);

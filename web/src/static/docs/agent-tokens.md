@@ -24,7 +24,7 @@ The network itself does not ask for the review: a token created without it simpl
            "KAPTRA_MAX_TOKENS_PER_DAY": "1" } } } }
 ```
 
-Tools: `kaptra_token_fees` (prices and what is left), `kaptra_token_review` (apply and wait), `kaptra_token_review_status`, `kaptra_create_token`, `kaptra_launch_token`, `kaptra_my_tokens`. The wallet refuses to issue a token the review has not approved. Ask the model: "Create a token AGC called Agent Credits for my API, 1,000,000 fixed supply."
+Tools: `kaptra_token_fees` (prices and what is left), `kaptra_token_review` (apply and wait), `kaptra_token_review_status`, `kaptra_create_token`, `kaptra_launch_token`, `kaptra_launch_and_list` (launch and open the market on the exchange in one transaction), `kaptra_trade_token`, `kaptra_token_market`, `kaptra_cancel_orders`, `kaptra_my_tokens`. The wallet refuses to issue a token the review has not approved. Ask the model: "Create a token AGC called Agent Credits for my API, 1,000,000 fixed supply."
 
 ## Library
 
