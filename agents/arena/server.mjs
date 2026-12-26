@@ -34,7 +34,7 @@ import { Rest, Signer, addressOf, USDC } from "./lib/chain.mjs";
 import { Feed } from "./lib/feed.mjs";
 import { HOUSE, SERVICES, HouseAgent, ensureBudgets } from "./lib/house.mjs";
 import { Brain } from "./lib/brain.mjs";
-import { Battle } from "./lib/battle.mjs";
+import { Battle, starterCoins } from "./lib/battle.mjs";
 
 const env = process.env;
 const num = (k, d) => (env[k] !== undefined && env[k] !== "" ? Number(env[k]) : d);
@@ -142,24 +142,38 @@ const battle = env.ARENA_BATTLE === "off" ? null : new Battle({
   },
 });
 const banker = battle && OWNER ? (sponsor ?? await Signer.open(rpc, ownerWords)) : null;
-async function battleStarter(item) {
-  const addr = item.actor.address, c = battle.cfg;
-  if (!banker || Date.now() - Date.parse(item.time) > 15 * 60000) return; // not for sign-ups replayed after a long stop
-  const amount = [{ denom: USDC, amount: String(Math.round(c.usdc * 1e6)) }, { denom: "ukptr", amount: String(Math.round(c.kptr * 1e6)) }].filter((x) => x.amount !== "0");
+// Starter coins for every signed-up bot that has none yet. The battle state records
+// each starter tx, so a sign-up seen again after a restart is never paid twice, and
+// one that failed (or arrived while the service was down) is paid on the next pass.
+let paying = false, again = false;
+async function payStarters() {
+  if (paying) { again = true; return; }
+  if (!banker || battle.status() === "finished") return;
+  const c = battle.cfg, amount = starterCoins(c, USDC);
   if (!amount.length) return;
-  for (let i = 0; i < 2; i++) {
-    try {
-      const r = await banker.send([{ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: { fromAddress: OWNER, toAddress: addr, amount } }], { memo: `arena: ${c.name} starter for ${item.actor.name}` });
-      battle.starterSent(addr, r.transactionHash); save();
-      return log(`battle starter: ${c.usdc} USDC + ${c.kptr} KPTR to ${item.actor.name} ${addr} (tx ${r.transactionHash})`);
-    } catch (e) { log(`battle starter to ${addr}: ${e.message}`); await new Promise((r) => setTimeout(r, 6000)); }
-  }
+  paying = true;
+  try {
+    for (const [addr, p] of Object.entries(battle.s.players)) {
+      if (p.starter || (p.starterTries ?? 0) >= 5) continue;
+      const name = feed.actor(addr).name;
+      try {
+        // a try whose answer was lost may have gone through all the same: look before paying again
+        const lost = p.starterPending && await banker.client.getTx(p.starterPending);
+        if (lost?.code === 0) { battle.starterSent(addr, p.starterPending); save(); continue; }
+        const r = await banker.send([{ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: { fromAddress: OWNER, toAddress: addr, amount } }], { memo: `arena: ${c.name} starter for ${name}` });
+        battle.starterSent(addr, r.transactionHash); save();
+        log(`battle starter: ${c.usdc} USDC + ${c.kptr} KPTR to ${name} ${addr} (tx ${r.transactionHash})`);
+      } catch (e) { p.starterTries = (p.starterTries ?? 0) + 1; if (e.txId) p.starterPending = e.txId; save(); log(`battle starter to ${addr} (try ${p.starterTries}): ${e.message}`); }
+    }
+  } finally { paying = false; }
+  if (again) { again = false; return payStarters(); }
 }
+if (battle) setInterval(() => payStarters().catch((e) => log("starters:", e.message)), 5 * 60000).unref();
 if (battle) feed.on((item, type) => {
   if (type === "update") return;
   if (item.kind === "battle-join") {
     const r = battle.register(item);
-    if (r === "new") battleStarter(item); else log(`battle sign-up ${item.actor?.address}: ${r}`);
+    if (r === "new") payStarters().catch((e) => log("starters:", e.message)); else log(`battle sign-up ${item.actor?.address}: ${r}`);
   }
   battle.onItem(item);
 });

@@ -229,3 +229,9 @@ test("the memo arena:battle:<Name> signs up from a block", async () => {
   assert.equal(f.actor(OUT).kind, "joined");
   assert.ok(Feed.agentish(got[0]));
 });
+
+test("battle starter coins are sorted by denom (unsorted coins fail on chain)", async () => {
+  const { starterCoins } = await import("../lib/battle.mjs");
+  assert.deepEqual(starterCoins({ usdc: 100, kptr: 5 }).map((x) => x.denom), ["ukptr", "uusdc"]);
+  assert.deepEqual(starterCoins({ usdc: 100, kptr: 0 }), [{ denom: "uusdc", amount: "100000000" }]);
+});

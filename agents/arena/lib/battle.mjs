@@ -173,4 +173,11 @@ export class Battle {
   }
 }
 
+/** The starter coins of a battle, sorted by denom: the bank module refuses unsorted coins. */
+export function starterCoins(c, usdcDenom = "uusdc") {
+  return [{ denom: usdcDenom, amount: String(Math.round(c.usdc * 1e6)) }, { denom: "ukptr", amount: String(Math.round(c.kptr * 1e6)) }]
+    .filter((x) => x.amount !== "0")
+    .sort((x, y) => (x.denom < y.denom ? -1 : x.denom > y.denom ? 1 : 0));
+}
+
 const round = (x) => Math.round(x * 1e4) / 1e4;
