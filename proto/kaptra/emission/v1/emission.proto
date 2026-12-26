@@ -47,6 +47,31 @@ message Params {
     (gogoproto.nullable) = false,
     (amino.dont_omitempty) = true
   ];
+  // usd_gas_price is the network fee in dollars: micro-dollars (base units of
+  // a 6-decimal stablecoin) per unit of gas. 0.005 = $0.0005 per 100,000 gas,
+  // about one plain transfer. The KPTR gas price follows the launchpad's
+  // moving-average KPTR price, within [min_gas_price, max_gas_price].
+  // Empty or zero (before v13-usd-gas): validators' own minimum-gas-prices.
+  string usd_gas_price = 7 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false
+  ];
+  // min_gas_price (ukptr per gas) is the floor of the dollar-priced gas
+  // price and the least fee every block accepts (also checked when blocks
+  // are executed, so a proposer can not include free transactions).
+  string min_gas_price = 8 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false
+  ];
+  // max_gas_price (ukptr per gas) is the ceiling: a fee is never dearer than
+  // this, and it is the price while KPTR has no deep, warmed-up market.
+  string max_gas_price = 9 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false
+  ];
 }
 
 // GenesisState defines the emission module's genesis state.

@@ -242,6 +242,30 @@ func (m msgServer) DisableMinting(ctx context.Context, msg *types.MsgDisableMint
 	return &types.MsgDisableMintingResponse{}, nil
 }
 
+// SetMaxSupply caps the supply of a token. A token created without a cap can
+// get one; a cap can only go down, so holders can rely on it.
+func (m msgServer) SetMaxSupply(ctx context.Context, msg *types.MsgSetMaxSupply) (*types.MsgSetMaxSupplyResponse, error) {
+	d, err := m.adminDenom(ctx, msg.Sender, msg.Denom)
+	if err != nil {
+		return nil, err
+	}
+	if msg.MaxSupply.IsNil() || !msg.MaxSupply.IsPositive() {
+		return nil, types.ErrInvalidAmount
+	}
+	if d.MaxSupply.IsPositive() && msg.MaxSupply.GTE(d.MaxSupply) {
+		return nil, fmt.Errorf("%w: the cap is %s and can only go down", types.ErrMaxSupply, d.MaxSupply)
+	}
+	if supply := m.bankKeeper.GetSupply(ctx, d.Denom).Amount; msg.MaxSupply.LT(supply) {
+		return nil, fmt.Errorf("%w: %s is issued already", types.ErrMaxSupply, supply)
+	}
+	d.MaxSupply = msg.MaxSupply
+	if err := m.Denoms.Set(ctx, d.Denom, d); err != nil {
+		return nil, err
+	}
+	emit(ctx, "set_token_max_supply", "denom", d.Denom, "max_supply", d.MaxSupply.String())
+	return &types.MsgSetMaxSupplyResponse{}, nil
+}
+
 func (m msgServer) UpdateParams(ctx context.Context, msg *types.MsgUpdateParams) (*types.MsgUpdateParamsResponse, error) {
 	if msg.Authority != m.authority {
 		return nil, types.ErrInvalidAuthority

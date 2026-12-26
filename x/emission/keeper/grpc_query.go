@@ -3,6 +3,8 @@ package keeper
 import (
 	"context"
 
+	"cosmossdk.io/math"
+
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/kaptra-xyz/kaptra/x/emission/types"
@@ -55,4 +57,21 @@ func (q queryServer) Status(ctx context.Context, _ *types.QueryStatusRequest) (*
 		CurrentBlockReward: p.BlockReward(period),
 		ReserveAddress:     reserveStr,
 	}, nil
+}
+
+func (q queryServer) GasPrice(ctx context.Context, _ *types.QueryGasPriceRequest) (*types.QueryGasPriceResponse, error) {
+	p, err := q.Keeper.Params.Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	price, source, rate, err := q.Keeper.GasPriceWith(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	fee := price.MulInt64(types.GasPer100k).Ceil().TruncateInt()
+	usd := math.LegacyZeroDec()
+	if rate.IsPositive() {
+		usd = math.LegacyNewDecFromInt(fee).Quo(rate)
+	}
+	return &types.QueryGasPriceResponse{GasPrice: price, Source: source, KptrPerUsd: rate, FeePer_100KGas: fee, UsdPer_100KGas: usd, MinGasPrice: p.MinGas()}, nil
 }

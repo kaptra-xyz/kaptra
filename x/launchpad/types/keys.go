@@ -25,4 +25,7 @@ var (
 	// CreatorLockedKey holds the creator's share of a launch until its curve
 	// sells out (v7-creator-lock).
 	CreatorLockedKey = collections.NewPrefix(8)
+	// CreatorVestKey holds the creator's share after the token moved to the
+	// exchange, paid out evenly over CreatorVestSeconds (v10-market-guard).
+	CreatorVestKey = collections.NewPrefix(9)
 )

@@ -1,0 +1,159 @@
+syntax = "proto3";
+package kaptra.guard.v1;
+
+import "amino/amino.proto";
+import "cosmos/base/v1beta1/coin.proto";
+import "cosmos/msg/v1/msg.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "google/protobuf/any.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/guard/types";
+
+service Msg {
+  option (cosmos.msg.v1.service) = true;
+
+  // SetGuard turns the guard on (at once) or changes it (after the current
+  // transfer delay).
+  rpc SetGuard(MsgSetGuard) returns (MsgSetGuardResponse);
+  // RemoveGuard turns the guard off after the current transfer delay.
+  rpc RemoveGuard(MsgRemoveGuard) returns (MsgRemoveGuardResponse);
+  // ScheduleSend sends coins from a guarded account after the transfer delay.
+  rpc ScheduleSend(MsgScheduleSend) returns (MsgScheduleSendResponse);
+  // Cancel stops a waiting transfer (coins go back) or the waiting change.
+  rpc Cancel(MsgCancel) returns (MsgCancelResponse);
+  // RotateKey gives the account a new key and keeps its address: at once
+  // without a guard, after the transfer delay with one.
+  rpc RotateKey(MsgRotateKey) returns (MsgRotateKeyResponse);
+  // Recover lets the guardian give the account a new key after the recovery
+  // delay, when the owner lost theirs. The owner can cancel it.
+  rpc Recover(MsgRecover) returns (MsgRecoverResponse);
+  // Confirm, signed by the confirmer (second key), pays a protected transfer
+  // out at once and for good, or applies the waiting change.
+  rpc Confirm(MsgConfirm) returns (MsgConfirmResponse);
+  // Reject, signed by the receiver, sends a protected transfer back to its
+  // owner at once.
+  rpc Reject(MsgReject) returns (MsgRejectResponse);
+  // SetReceivePolicy lets an account refuse protected transfers: senders can
+  // then pay it only with final transfers.
+  rpc SetReceivePolicy(MsgSetReceivePolicy) returns (MsgSetReceivePolicyResponse);
+}
+
+message MsgSetGuard {
+  option (cosmos.msg.v1.signer) = "owner";
+  option (amino.name) = "kaptra/guard/MsgSetGuard";
+
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  uint64 transfer_delay = 2;
+  string guardian = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  uint64 recovery_delay = 4;
+  string confirmer = 5 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+message MsgSetGuardResponse {
+  // true when the change waits; false when it applied at once
+  bool pending = 1;
+  int64 apply_at = 2;
+}
+
+message MsgRemoveGuard {
+  option (cosmos.msg.v1.signer) = "owner";
+  option (amino.name) = "kaptra/guard/MsgRemoveGuard";
+
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // the way out when the second key or the guardian is lost or hostile: the
+  // guard goes after ExitDelay (30 days), and only the owner can cancel that.
+  // It waits next to any other change and does not block it.
+  bool without_second_key = 2;
+}
+message MsgRemoveGuardResponse {
+  int64 apply_at = 1;
+}
+
+message MsgScheduleSend {
+  option (cosmos.msg.v1.signer) = "owner";
+  option (amino.name) = "kaptra/guard/MsgScheduleSend";
+
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string to = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  repeated cosmos.base.v1beta1.Coin amount = 3 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true,
+    (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins"
+  ];
+}
+message MsgScheduleSendResponse {
+  uint64 id = 1;
+  int64 release_at = 2;
+}
+
+message MsgCancel {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "kaptra/guard/MsgCancel";
+
+  // the owner or the guardian
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string owner = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // the transfer to stop; 0 stops the waiting change
+  uint64 transfer_id = 3;
+  // with transfer_id 0: stop the waiting removal without the second key
+  // instead (only the owner can)
+  bool exit = 4;
+}
+message MsgCancelResponse {}
+
+message MsgRotateKey {
+  option (cosmos.msg.v1.signer) = "owner";
+  option (amino.name) = "kaptra/guard/MsgRotateKey";
+
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  google.protobuf.Any new_pub_key = 2 [(cosmos_proto.accepts_interface) = "cosmos.crypto.PubKey"];
+}
+message MsgRotateKeyResponse {
+  bool pending = 1;
+  int64 apply_at = 2;
+}
+
+message MsgRecover {
+  option (cosmos.msg.v1.signer) = "guardian";
+  option (amino.name) = "kaptra/guard/MsgRecover";
+
+  string guardian = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string owner = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  google.protobuf.Any new_pub_key = 3 [(cosmos_proto.accepts_interface) = "cosmos.crypto.PubKey"];
+}
+message MsgRecoverResponse {
+  int64 apply_at = 1;
+}
+
+message MsgConfirm {
+  option (cosmos.msg.v1.signer) = "confirmer";
+  option (amino.name) = "kaptra/guard/MsgConfirm";
+
+  string confirmer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string owner = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // the protected transfer to pay out; 0 applies the waiting change
+  uint64 transfer_id = 3;
+  // with transfer_id 0: the id of the waiting change that is confirmed
+  // (PendingChange.id). Required: a confirmation holds for that change only.
+  uint64 change_id = 4;
+}
+message MsgConfirmResponse {}
+
+message MsgReject {
+  option (cosmos.msg.v1.signer) = "receiver";
+  option (amino.name) = "kaptra/guard/MsgReject";
+
+  string receiver = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  uint64 transfer_id = 2;
+}
+message MsgRejectResponse {}
+
+message MsgSetReceivePolicy {
+  option (cosmos.msg.v1.signer) = "address";
+  option (amino.name) = "kaptra/guard/MsgSetReceivePolicy";
+
+  string address = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // true: refuse protected transfers (only final ones reach this account)
+  bool refuse_protected = 2;
+}
+message MsgSetReceivePolicyResponse {}

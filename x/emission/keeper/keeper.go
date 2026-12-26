@@ -23,6 +23,7 @@ type Keeper struct {
 
 	accountKeeper types.AccountKeeper
 	bankKeeper    types.BankKeeper
+	pricer        *pricerRef
 
 	Schema        collections.Schema
 	Params        collections.Item[types.Params]
@@ -45,6 +46,7 @@ func NewKeeper(
 		feeCollectorName: feeCollectorName,
 		accountKeeper:    ak,
 		bankKeeper:       bk,
+		pricer:           &pricerRef{},
 		Params:           collections.NewItem(sb, types.ParamsKey, "params", codec.CollValue[types.Params](cdc)),
 		StartHeight:      collections.NewItem(sb, types.StartHeightKey, "start_height", collections.Int64Value),
 		TotalBurned:      collections.NewItem(sb, types.TotalBurnedKey, "total_burned", sdk.IntValue),
@@ -59,6 +61,47 @@ func NewKeeper(
 }
 
 func (k Keeper) GetAuthority() string { return k.authority }
+
+type pricerRef struct{ p types.KptrPricer }
+
+// SetKptrPricer lets the gas price follow the dollar (usd_gas_price). Without
+// it the network asks max_gas_price.
+func (k Keeper) SetKptrPricer(p types.KptrPricer) { k.pricer.p = p }
+
+// GasPrice is the gas price the network asks now, in ukptr per gas, with its
+// source and the KPTR price it used (ukptr per micro-dollar, zero without a
+// market). Before v13-usd-gas (no max_gas_price) the source is "validators"
+// and the price zero: each node uses its own minimum-gas-prices.
+func (k Keeper) GasPrice(ctx context.Context) (price math.LegacyDec, source string, kptrPerUsd math.LegacyDec, err error) {
+	p, err := k.Params.Get(ctx)
+	if err != nil {
+		return math.LegacyDec{}, "", math.LegacyDec{}, err
+	}
+	return k.GasPriceWith(ctx, p)
+}
+
+// GasPriceWith is GasPrice with params already read.
+func (k Keeper) GasPriceWith(ctx context.Context, p types.Params) (math.LegacyDec, string, math.LegacyDec, error) {
+	zero := math.LegacyZeroDec()
+	if !p.UsdGasOn() {
+		return zero, types.GasSourceValidators, zero, nil
+	}
+	rate, ok := zero, false
+	if k.pricer.p != nil && p.UsdGas().IsPositive() {
+		r, found, err := k.pricer.p.KptrPerUsdUnit(ctx)
+		if err != nil {
+			return math.LegacyDec{}, "", math.LegacyDec{}, err
+		}
+		if found && r.IsPositive() {
+			rate, ok = r, true
+		}
+	}
+	price, source := p.GasPriceFrom(rate, ok)
+	if !ok {
+		rate = zero
+	}
+	return price, source, rate, nil
+}
 
 // InitGenesis stores the state and enforces the supply rules at chain start.
 func (k Keeper) InitGenesis(ctx context.Context, gs types.GenesisState) error {

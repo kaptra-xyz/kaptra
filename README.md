@@ -42,6 +42,29 @@ Also in this repository:
 - [`web/`](web/README.md): the static website with `llms.txt` and machine-readable chain data.
 - [`deploy/`](deploy/README.md): scripts to run a testnet and validators on Ubuntu servers.
 
+## Code that runs on mainnet
+
+`kaptra-mainnet-1` has run the `v18-market-guard-fixes` version since block
+46,150. The chain code in this repository (`app/`, `cmd/kaptrad/`, `crypto/`,
+`proto/`, `x/`) is that version, including two modules that were missing here
+before:
+
+| Module | What it does | Docs |
+| --- | --- | --- |
+| `x/guard` | Protected accounts: transfers that wait and can be cancelled, a second key that confirms them, account recovery and key rotation. | [docs/protected-transfer.md](docs/protected-transfer.md), [docs/post-quantum.md](docs/post-quantum.md) |
+| `x/capture` | Document fingerprints signed by up to 8 parties, and rights passed from holder to holder. | [docs/capture.md](docs/capture.md) |
+
+Build it with Go 1.25.5:
+
+```sh
+GOTOOLCHAIN=go1.25.5 CGO_ENABLED=0 go build -trimpath -buildvcs=false -o kaptrad ./cmd/kaptrad
+```
+
+The SHA-256 of this build differs from the
+[published binary](https://kaptra.xyz/releases/mainnet-v18/kaptrad): Go writes
+package paths into the binary, and the published one was built under another
+module path. The chain logic is the same.
+
 ## Quick start
 
 Requirements: Go 1.25+, git, bash (on Windows use WSL).
@@ -135,8 +158,8 @@ cmd/kaptrad/         node and CLI
 cmd/kaptra-market/   market data API (REST + WebSocket)
 cmd/kaptra-mm/       testnet market maker
 x/                   chain modules: permissions, emission, agent, payments,
-                     tokenfactory, launchpad, dex, orderbook, gateway
-crypto/mldsa44/      ML-DSA-44 keys and signatures
+                     tokenfactory, launchpad, dex, orderbook, gateway, guard, capture
+crypto/               ML-DSA-44 and SLH-DSA keys and signatures
 proto/kaptra/        protobuf definitions
 apps/                browser apps
 agents/              agent SDK, MCP servers, skill

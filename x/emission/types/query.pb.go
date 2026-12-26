@@ -12,6 +12,7 @@ import (
 	_ "github.com/cosmos/gogoproto/gogoproto"
 	grpc1 "github.com/cosmos/gogoproto/grpc"
 	proto "github.com/cosmos/gogoproto/proto"
+	_ "google.golang.org/genproto/googleapis/api/annotations"
 	grpc "google.golang.org/grpc"
 	codes "google.golang.org/grpc/codes"
 	status "google.golang.org/grpc/status"
@@ -205,51 +206,159 @@ func (m *QueryStatusResponse) GetReserveAddress() string {
 	return ""
 }
 
+type QueryGasPriceRequest struct {
+}
+
+func (m *QueryGasPriceRequest) Reset()         { *m = QueryGasPriceRequest{} }
+func (m *QueryGasPriceRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryGasPriceRequest) ProtoMessage()    {}
+func (*QueryGasPriceRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_c8731d678793d0bf, []int{4}
+}
+func (m *QueryGasPriceRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryGasPriceRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryGasPriceRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryGasPriceRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryGasPriceRequest.Merge(m, src)
+}
+func (m *QueryGasPriceRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryGasPriceRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryGasPriceRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryGasPriceRequest proto.InternalMessageInfo
+
+type QueryGasPriceResponse struct {
+	// gas_price is ukptr per unit of gas; pay at least gas_limit * gas_price.
+	GasPrice cosmossdk_io_math.LegacyDec `protobuf:"bytes,1,opt,name=gas_price,json=gasPrice,proto3,customtype=cosmossdk.io/math.LegacyDec" json:"gas_price"`
+	// source: "market" (dollar-priced from the KPTR market), "fixed" (no
+	// reliable KPTR price: max_gas_price) or "validators" (before v13-usd-gas).
+	Source string `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`
+	// kptr_per_usd is ukptr per micro-dollar when source is "market".
+	KptrPerUsd cosmossdk_io_math.LegacyDec `protobuf:"bytes,3,opt,name=kptr_per_usd,json=kptrPerUsd,proto3,customtype=cosmossdk.io/math.LegacyDec" json:"kptr_per_usd"`
+	// fee_per_100k_gas is the fee of a 100,000-gas transaction in ukptr.
+	FeePer_100KGas cosmossdk_io_math.Int `protobuf:"bytes,4,opt,name=fee_per_100k_gas,json=feePer100kGas,proto3,customtype=cosmossdk.io/math.Int" json:"fee_per_100k_gas"`
+	// usd_per_100k_gas is the same fee in micro-dollars (0 without a market price).
+	UsdPer_100KGas cosmossdk_io_math.LegacyDec `protobuf:"bytes,5,opt,name=usd_per_100k_gas,json=usdPer100kGas,proto3,customtype=cosmossdk.io/math.LegacyDec" json:"usd_per_100k_gas"`
+	// min_gas_price is the least gas price a block accepts.
+	MinGasPrice cosmossdk_io_math.LegacyDec `protobuf:"bytes,6,opt,name=min_gas_price,json=minGasPrice,proto3,customtype=cosmossdk.io/math.LegacyDec" json:"min_gas_price"`
+}
+
+func (m *QueryGasPriceResponse) Reset()         { *m = QueryGasPriceResponse{} }
+func (m *QueryGasPriceResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryGasPriceResponse) ProtoMessage()    {}
+func (*QueryGasPriceResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_c8731d678793d0bf, []int{5}
+}
+func (m *QueryGasPriceResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryGasPriceResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryGasPriceResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryGasPriceResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryGasPriceResponse.Merge(m, src)
+}
+func (m *QueryGasPriceResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryGasPriceResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryGasPriceResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryGasPriceResponse proto.InternalMessageInfo
+
+func (m *QueryGasPriceResponse) GetSource() string {
+	if m != nil {
+		return m.Source
+	}
+	return ""
+}
+
 func init() {
 	proto.RegisterType((*QueryParamsRequest)(nil), "kaptra.emission.v1.QueryParamsRequest")
 	proto.RegisterType((*QueryParamsResponse)(nil), "kaptra.emission.v1.QueryParamsResponse")
 	proto.RegisterType((*QueryStatusRequest)(nil), "kaptra.emission.v1.QueryStatusRequest")
 	proto.RegisterType((*QueryStatusResponse)(nil), "kaptra.emission.v1.QueryStatusResponse")
+	proto.RegisterType((*QueryGasPriceRequest)(nil), "kaptra.emission.v1.QueryGasPriceRequest")
+	proto.RegisterType((*QueryGasPriceResponse)(nil), "kaptra.emission.v1.QueryGasPriceResponse")
 }
 
 func init() { proto.RegisterFile("kaptra/emission/v1/query.proto", fileDescriptor_c8731d678793d0bf) }
 
 var fileDescriptor_c8731d678793d0bf = []byte{
-	// 540 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0x9c, 0x94, 0x41, 0x6f, 0xd3, 0x30,
-	0x14, 0xc7, 0x1b, 0xe8, 0x0a, 0xf5, 0x60, 0x08, 0x53, 0xa4, 0xd0, 0x43, 0x36, 0x26, 0x01, 0x13,
-	0xa8, 0x09, 0x1d, 0xe2, 0xc8, 0x61, 0xb9, 0x8d, 0x03, 0x8c, 0x74, 0x97, 0x21, 0xa1, 0xca, 0x49,
-	0x4c, 0x67, 0x9a, 0xd8, 0xa9, 0xed, 0x74, 0xed, 0xb7, 0xe0, 0x63, 0x70, 0xe4, 0xb0, 0x2b, 0xf7,
-	0x1d, 0xa7, 0x9d, 0x10, 0x87, 0x09, 0xb5, 0x07, 0xbe, 0x02, 0x47, 0x14, 0xdb, 0x4d, 0x55, 0x6d,
-	0x1a, 0xea, 0x2e, 0x51, 0xfc, 0x7f, 0xef, 0xfd, 0xfe, 0xf6, 0xd3, 0xb3, 0x81, 0xd3, 0x47, 0x99,
-	0xe4, 0xc8, 0xc3, 0x29, 0x11, 0x82, 0x30, 0xea, 0x0d, 0xdb, 0xde, 0x20, 0xc7, 0x7c, 0xec, 0x66,
-	0x9c, 0x49, 0x06, 0xa1, 0x8e, 0xbb, 0xb3, 0xb8, 0x3b, 0x6c, 0x37, 0xef, 0xa3, 0x94, 0x50, 0xe6,
-	0xa9, 0xaf, 0x4e, 0x6b, 0x3e, 0x8a, 0x98, 0x48, 0x99, 0xe8, 0xaa, 0x95, 0xa7, 0x17, 0x26, 0xd4,
-	0xe8, 0xb1, 0x1e, 0xd3, 0x7a, 0xf1, 0x67, 0xd4, 0xc7, 0x97, 0xf8, 0x96, 0x1e, 0x2a, 0x65, 0xb3,
-	0x01, 0xe0, 0x87, 0x62, 0x27, 0x7b, 0x88, 0xa3, 0x54, 0x04, 0x78, 0x90, 0x63, 0x21, 0x37, 0xf7,
-	0xc1, 0x83, 0x05, 0x55, 0x64, 0x8c, 0x0a, 0x0c, 0xdf, 0x80, 0x5a, 0xa6, 0x14, 0xdb, 0xda, 0xb0,
-	0xb6, 0x56, 0xb7, 0x9b, 0xee, 0xc5, 0x8d, 0xbb, 0xba, 0xc6, 0xaf, 0x9f, 0x9c, 0xaf, 0x57, 0xbe,
-	0xfd, 0xf9, 0xfe, 0xdc, 0x0a, 0x4c, 0x51, 0xe9, 0xd5, 0x91, 0x48, 0xe6, 0xa5, 0xd7, 0xdf, 0xaa,
-	0x31, 0x9b, 0xc9, 0xc6, 0xec, 0x2d, 0x00, 0x29, 0x1a, 0x75, 0x45, 0x9e, 0x65, 0xc9, 0x58, 0x19,
-	0xd6, 0xfd, 0x17, 0x05, 0xf4, 0xd7, 0xf9, 0xfa, 0x43, 0x7d, 0x78, 0x11, 0xf7, 0x5d, 0xc2, 0xbc,
-	0x14, 0xc9, 0x43, 0x77, 0x97, 0xca, 0xb3, 0xe3, 0x16, 0x30, 0x5d, 0xd9, 0xa5, 0x32, 0xa8, 0xa7,
-	0x68, 0xd4, 0x51, 0xd5, 0x30, 0x00, 0x6b, 0x51, 0xce, 0x39, 0xa6, 0x72, 0xc6, 0xbb, 0xb1, 0x3c,
-	0xef, 0xae, 0x41, 0x18, 0xe6, 0x3e, 0xb8, 0xc7, 0xb1, 0xc0, 0x7c, 0x88, 0xbb, 0x21, 0x4a, 0x10,
-	0x8d, 0xb0, 0x7d, 0x73, 0x79, 0xe8, 0x9a, 0x61, 0xf8, 0x1a, 0x01, 0xdf, 0x81, 0x3b, 0x92, 0x49,
-	0x94, 0x74, 0xc3, 0x9c, 0x53, 0x1c, 0xdb, 0xd5, 0xe5, 0x91, 0xab, 0x0a, 0xe0, 0xab, 0xfa, 0xe2,
-	0xe4, 0x9a, 0xc7, 0x71, 0x82, 0x91, 0xc0, 0xb1, 0xbd, 0x72, 0x8d, 0x93, 0x2b, 0x44, 0x60, 0x08,
-	0xf0, 0xc9, 0xbc, 0x9b, 0x19, 0xe6, 0x84, 0xc5, 0x76, 0x6d, 0xc3, 0xda, 0xaa, 0x96, 0x0d, 0xda,
-	0x53, 0x22, 0xfc, 0x04, 0x1a, 0xb3, 0xb4, 0x30, 0x61, 0x51, 0xbf, 0xcb, 0xf1, 0x11, 0xe2, 0xb1,
-	0x7d, 0x6b, 0xf9, 0x0d, 0x40, 0x03, 0xf2, 0x0b, 0x4e, 0xa0, 0x30, 0x70, 0x67, 0xde, 0x7f, 0x14,
-	0xc7, 0x1c, 0x0b, 0x61, 0xdf, 0x56, 0x64, 0xfb, 0xec, 0xb8, 0xd5, 0x30, 0xc5, 0x3b, 0x3a, 0xd2,
-	0x91, 0x9c, 0xd0, 0x5e, 0xd9, 0x6c, 0xa3, 0x6e, 0xff, 0xb0, 0xc0, 0x8a, 0x1a, 0x3d, 0x78, 0x00,
-	0x6a, 0x7a, 0x6e, 0xe1, 0xd3, 0xcb, 0x66, 0xfa, 0xe2, 0x15, 0x69, 0x3e, 0xfb, 0x6f, 0x9e, 0x99,
-	0xe3, 0x03, 0x50, 0xd3, 0x93, 0x7d, 0x05, 0x7a, 0xe1, 0x46, 0x5c, 0x81, 0x5e, 0xbc, 0x22, 0xfe,
-	0xfb, 0x93, 0x89, 0x63, 0x9d, 0x4e, 0x1c, 0xeb, 0xf7, 0xc4, 0xb1, 0xbe, 0x4e, 0x9d, 0xca, 0xe9,
-	0xd4, 0xa9, 0xfc, 0x9c, 0x3a, 0x95, 0x8f, 0xaf, 0x7b, 0x44, 0x1e, 0xe6, 0xa1, 0x1b, 0xb1, 0xd4,
-	0x0b, 0xbf, 0x20, 0x4e, 0xc9, 0x67, 0x4e, 0x62, 0x4e, 0xfa, 0x2f, 0xdb, 0xad, 0xa3, 0x81, 0x67,
-	0xde, 0x85, 0xd1, 0xfc, 0x65, 0x90, 0xe3, 0x0c, 0x8b, 0xb0, 0xa6, 0x1e, 0x85, 0x57, 0xff, 0x02,
-	0x00, 0x00, 0xff, 0xff, 0x88, 0x25, 0x37, 0x4f, 0xb1, 0x04, 0x00, 0x00,
+	// 757 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0x9c, 0x95, 0xcf, 0x4f, 0xdb, 0x4a,
+	0x10, 0xc7, 0x63, 0x7e, 0xe4, 0x91, 0x85, 0xf0, 0x78, 0xfb, 0x02, 0xf2, 0xcb, 0xa3, 0x81, 0x46,
+	0xa2, 0xa5, 0xad, 0x62, 0x13, 0x7a, 0xee, 0x81, 0x08, 0x09, 0x51, 0x55, 0x28, 0x75, 0xe0, 0x82,
+	0x54, 0x59, 0x1b, 0x7b, 0x31, 0x56, 0x62, 0xaf, 0xd9, 0x5d, 0xd3, 0xa4, 0x52, 0x2f, 0x3d, 0xf4,
+	0x58, 0x55, 0xea, 0x3f, 0xd1, 0x63, 0x0f, 0xfc, 0x11, 0x1c, 0x11, 0xbd, 0x54, 0x95, 0x8a, 0x2a,
+	0xa8, 0xd4, 0x7f, 0xa1, 0xc7, 0xca, 0xeb, 0x75, 0x42, 0x20, 0xa5, 0x4d, 0x2e, 0x88, 0x9d, 0x9d,
+	0xf9, 0x7c, 0x67, 0x66, 0xc7, 0x13, 0x50, 0x68, 0xa0, 0x80, 0x53, 0xa4, 0x63, 0xcf, 0x65, 0xcc,
+	0x25, 0xbe, 0x7e, 0x58, 0xd6, 0x0f, 0x42, 0x4c, 0xdb, 0x5a, 0x40, 0x09, 0x27, 0x10, 0xc6, 0xf7,
+	0x5a, 0x72, 0xaf, 0x1d, 0x96, 0xf3, 0xff, 0x20, 0xcf, 0xf5, 0x89, 0x2e, 0xfe, 0xc6, 0x6e, 0xf9,
+	0xff, 0x2c, 0xc2, 0x3c, 0xc2, 0x4c, 0x71, 0xd2, 0xe3, 0x83, 0xbc, 0xca, 0x39, 0xc4, 0x21, 0xb1,
+	0x3d, 0xfa, 0x4f, 0x5a, 0xe7, 0x1d, 0x42, 0x9c, 0x26, 0xd6, 0x51, 0xe0, 0xea, 0xc8, 0xf7, 0x09,
+	0x47, 0xdc, 0x25, 0x7e, 0x12, 0x73, 0xbb, 0x4f, 0x56, 0x9d, 0x0c, 0x84, 0x4b, 0x31, 0x07, 0xe0,
+	0xd3, 0x28, 0xcf, 0x2a, 0xa2, 0xc8, 0x63, 0x06, 0x3e, 0x08, 0x31, 0xe3, 0xc5, 0x6d, 0xf0, 0x6f,
+	0x8f, 0x95, 0x05, 0xc4, 0x67, 0x18, 0x3e, 0x02, 0xe9, 0x40, 0x58, 0x54, 0x65, 0x51, 0x59, 0x9e,
+	0x5c, 0xcd, 0x6b, 0xd7, 0xcb, 0xd2, 0xe2, 0x98, 0x4a, 0xe6, 0xf8, 0x6c, 0x21, 0xf5, 0xfe, 0xfb,
+	0x87, 0xfb, 0x8a, 0x21, 0x83, 0x3a, 0x5a, 0x35, 0x8e, 0x78, 0xd8, 0xd1, 0xfa, 0x31, 0x26, 0xc5,
+	0x12, 0xb3, 0x14, 0x7b, 0x0c, 0x80, 0x87, 0x5a, 0x26, 0x0b, 0x83, 0xa0, 0xd9, 0x16, 0x82, 0x99,
+	0xca, 0x83, 0x08, 0xfa, 0xf9, 0x6c, 0x61, 0x36, 0x6e, 0x0d, 0xb3, 0x1b, 0x9a, 0x4b, 0x74, 0x0f,
+	0xf1, 0x7d, 0x6d, 0xd3, 0xe7, 0xa7, 0x47, 0x25, 0x20, 0x7b, 0xb6, 0xe9, 0x73, 0x23, 0xe3, 0xa1,
+	0x56, 0x4d, 0x44, 0x43, 0x03, 0x4c, 0x5b, 0x21, 0xa5, 0xd8, 0xe7, 0x09, 0x6f, 0x64, 0x70, 0x5e,
+	0x56, 0x22, 0x24, 0x73, 0x1b, 0xfc, 0x4d, 0x31, 0xc3, 0xf4, 0x10, 0x9b, 0x75, 0xd4, 0x44, 0xbe,
+	0x85, 0xd5, 0xd1, 0xc1, 0xa1, 0xd3, 0x92, 0x51, 0x89, 0x11, 0x70, 0x0b, 0x4c, 0x71, 0xc2, 0x51,
+	0xd3, 0xac, 0x87, 0xd4, 0xc7, 0xb6, 0x3a, 0x36, 0x38, 0x72, 0x52, 0x00, 0x2a, 0x22, 0x3e, 0xaa,
+	0x3c, 0xe6, 0x51, 0xdc, 0xc4, 0x88, 0x61, 0x5b, 0x1d, 0x1f, 0xa2, 0x72, 0x81, 0x30, 0x24, 0x01,
+	0x2e, 0x75, 0xbb, 0x19, 0x60, 0xea, 0x12, 0x5b, 0x4d, 0x2f, 0x2a, 0xcb, 0x63, 0x9d, 0x06, 0x55,
+	0x85, 0x11, 0x3e, 0x03, 0xb9, 0xc4, 0xad, 0xde, 0x24, 0x56, 0xc3, 0xa4, 0xf8, 0x39, 0xa2, 0xb6,
+	0xfa, 0xd7, 0xe0, 0x09, 0x40, 0x09, 0xaa, 0x44, 0x1c, 0x43, 0x60, 0xe0, 0x5a, 0xb7, 0xff, 0xc8,
+	0xb6, 0x29, 0x66, 0x4c, 0x9d, 0x10, 0x64, 0xf5, 0xf4, 0xa8, 0x94, 0x93, 0xc1, 0x6b, 0xf1, 0x4d,
+	0x8d, 0x53, 0xd7, 0x77, 0x3a, 0xcd, 0x96, 0xd6, 0xe2, 0x1c, 0xc8, 0x89, 0xc9, 0xdb, 0x40, 0xac,
+	0x4a, 0x5d, 0x0b, 0x27, 0x23, 0xf9, 0x65, 0x14, 0xcc, 0x5e, 0xb9, 0x90, 0x43, 0xb9, 0x05, 0x32,
+	0x0e, 0x8a, 0xbe, 0x4f, 0xd7, 0xc2, 0x72, 0x26, 0xcb, 0xb2, 0x90, 0xff, 0xaf, 0x17, 0xf2, 0x04,
+	0x3b, 0xc8, 0x6a, 0xaf, 0x63, 0xeb, 0x52, 0x39, 0xeb, 0xd8, 0x32, 0x26, 0x1c, 0xc9, 0x85, 0x73,
+	0x20, 0xcd, 0x48, 0x48, 0x2d, 0x1c, 0x0f, 0xa4, 0x21, 0x4f, 0xb0, 0x06, 0xa6, 0x1a, 0x01, 0xa7,
+	0x51, 0x7f, 0xcd, 0x90, 0xd9, 0x72, 0xb2, 0x86, 0x90, 0x02, 0x11, 0xa6, 0x8a, 0xe9, 0x0e, 0xb3,
+	0xe1, 0x36, 0x98, 0xd9, 0xc3, 0x58, 0x30, 0xcb, 0x2b, 0x2b, 0x0d, 0xd3, 0x41, 0x6c, 0x98, 0xf9,
+	0xca, 0xee, 0x61, 0x5c, 0xc5, 0x34, 0x42, 0x6c, 0x20, 0x06, 0x77, 0xc1, 0x4c, 0xc8, 0xec, 0x5e,
+	0xea, 0xf8, 0xb0, 0xe9, 0x66, 0x43, 0x66, 0x5f, 0x62, 0xef, 0x80, 0xac, 0xe7, 0xfa, 0x66, 0xb7,
+	0xe5, 0xe9, 0x61, 0xc1, 0x93, 0x9e, 0xeb, 0x27, 0xaf, 0xb9, 0xfa, 0x66, 0x14, 0x8c, 0x8b, 0xf7,
+	0x85, 0x2f, 0x41, 0x3a, 0xde, 0x57, 0xf0, 0x4e, 0xbf, 0x5d, 0x76, 0x7d, 0x35, 0xe6, 0xef, 0xfe,
+	0xd6, 0x2f, 0x1e, 0x95, 0x62, 0xf1, 0xd5, 0xc7, 0x6f, 0xef, 0x46, 0xe6, 0x61, 0x5e, 0xef, 0xb3,
+	0x85, 0xe3, 0x8d, 0x18, 0xc9, 0xc7, 0x5b, 0xef, 0x06, 0xf9, 0x9e, 0x6d, 0x79, 0x83, 0x7c, 0xef,
+	0xfa, 0xbc, 0x59, 0x9e, 0xc5, 0xa2, 0xaf, 0x15, 0x30, 0x91, 0x34, 0x05, 0x2e, 0xff, 0x92, 0x7c,
+	0xe5, 0xf3, 0xc8, 0xdf, 0xfb, 0x03, 0x4f, 0x99, 0xc5, 0x92, 0xc8, 0x62, 0x01, 0xde, 0xea, 0x97,
+	0x45, 0xe7, 0x59, 0x2b, 0x1b, 0xc7, 0xe7, 0x05, 0xe5, 0xe4, 0xbc, 0xa0, 0x7c, 0x3d, 0x2f, 0x28,
+	0x6f, 0x2f, 0x0a, 0xa9, 0x93, 0x8b, 0x42, 0xea, 0xd3, 0x45, 0x21, 0xb5, 0x5b, 0x72, 0x5c, 0xbe,
+	0x1f, 0xd6, 0x35, 0x8b, 0x78, 0x12, 0x51, 0x6a, 0xb5, 0x5f, 0x24, 0xb4, 0x56, 0x97, 0xc7, 0xdb,
+	0x01, 0x66, 0xf5, 0xb4, 0xf8, 0x55, 0x7b, 0xf8, 0x33, 0x00, 0x00, 0xff, 0xff, 0x2d, 0xae, 0x73,
+	0x8f, 0x90, 0x07, 0x00, 0x00,
 }
 
 // Reference imports to suppress errors if they are not otherwise used.
@@ -267,6 +376,10 @@ type QueryClient interface {
 	Params(ctx context.Context, in *QueryParamsRequest, opts ...grpc.CallOption) (*QueryParamsResponse, error)
 	// Status reports supply, reserve and burn statistics.
 	Status(ctx context.Context, in *QueryStatusRequest, opts ...grpc.CallOption) (*QueryStatusResponse, error)
+	// GasPrice is the gas price the network asks now (ukptr per gas) and what
+	// a 100,000-gas transaction costs in KPTR and in dollars. Wallets and game
+	// servers set their fee from it.
+	GasPrice(ctx context.Context, in *QueryGasPriceRequest, opts ...grpc.CallOption) (*QueryGasPriceResponse, error)
 }
 
 type queryClient struct {
@@ -295,11 +408,24 @@ func (c *queryClient) Status(ctx context.Context, in *QueryStatusRequest, opts .
 	return out, nil
 }
 
+func (c *queryClient) GasPrice(ctx context.Context, in *QueryGasPriceRequest, opts ...grpc.CallOption) (*QueryGasPriceResponse, error) {
+	out := new(QueryGasPriceResponse)
+	err := c.cc.Invoke(ctx, "/kaptra.emission.v1.Query/GasPrice", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // QueryServer is the server API for Query service.
 type QueryServer interface {
 	Params(context.Context, *QueryParamsRequest) (*QueryParamsResponse, error)
 	// Status reports supply, reserve and burn statistics.
 	Status(context.Context, *QueryStatusRequest) (*QueryStatusResponse, error)
+	// GasPrice is the gas price the network asks now (ukptr per gas) and what
+	// a 100,000-gas transaction costs in KPTR and in dollars. Wallets and game
+	// servers set their fee from it.
+	GasPrice(context.Context, *QueryGasPriceRequest) (*QueryGasPriceResponse, error)
 }
 
 // UnimplementedQueryServer can be embedded to have forward compatible implementations.
@@ -311,6 +437,9 @@ func (*UnimplementedQueryServer) Params(ctx context.Context, req *QueryParamsReq
 }
 func (*UnimplementedQueryServer) Status(ctx context.Context, req *QueryStatusRequest) (*QueryStatusResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Status not implemented")
+}
+func (*UnimplementedQueryServer) GasPrice(ctx context.Context, req *QueryGasPriceRequest) (*QueryGasPriceResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GasPrice not implemented")
 }
 
 func RegisterQueryServer(s grpc1.Server, srv QueryServer) {
@@ -353,6 +482,24 @@ func _Query_Status_Handler(srv interface{}, ctx context.Context, dec func(interf
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Query_GasPrice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryGasPriceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).GasPrice(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/kaptra.emission.v1.Query/GasPrice",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).GasPrice(ctx, req.(*QueryGasPriceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 var Query_serviceDesc = _Query_serviceDesc
 var _Query_serviceDesc = grpc.ServiceDesc{
 	ServiceName: "kaptra.emission.v1.Query",
@@ -365,6 +512,10 @@ var _Query_serviceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Status",
 			Handler:    _Query_Status_Handler,
+		},
+		{
+			MethodName: "GasPrice",
+			Handler:    _Query_GasPrice_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -545,6 +696,109 @@ func (m *QueryStatusResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
+func (m *QueryGasPriceRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryGasPriceRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryGasPriceRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryGasPriceResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryGasPriceResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryGasPriceResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	{
+		size := m.MinGasPrice.Size()
+		i -= size
+		if _, err := m.MinGasPrice.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x32
+	{
+		size := m.UsdPer_100KGas.Size()
+		i -= size
+		if _, err := m.UsdPer_100KGas.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x2a
+	{
+		size := m.FeePer_100KGas.Size()
+		i -= size
+		if _, err := m.FeePer_100KGas.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x22
+	{
+		size := m.KptrPerUsd.Size()
+		i -= size
+		if _, err := m.KptrPerUsd.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x1a
+	if len(m.Source) > 0 {
+		i -= len(m.Source)
+		copy(dAtA[i:], m.Source)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.Source)))
+		i--
+		dAtA[i] = 0x12
+	}
+	{
+		size := m.GasPrice.Size()
+		i -= size
+		if _, err := m.GasPrice.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0xa
+	return len(dAtA) - i, nil
+}
+
 func encodeVarintQuery(dAtA []byte, offset int, v uint64) int {
 	offset -= sovQuery(v)
 	base := offset
@@ -610,6 +864,38 @@ func (m *QueryStatusResponse) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovQuery(uint64(l))
 	}
+	return n
+}
+
+func (m *QueryGasPriceRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	return n
+}
+
+func (m *QueryGasPriceResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = m.GasPrice.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	l = len(m.Source)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	l = m.KptrPerUsd.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	l = m.FeePer_100KGas.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	l = m.UsdPer_100KGas.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	l = m.MinGasPrice.Size()
+	n += 1 + l + sovQuery(uint64(l))
 	return n
 }
 
@@ -1085,6 +1371,308 @@ func (m *QueryStatusResponse) Unmarshal(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			m.ReserveAddress = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryGasPriceRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryGasPriceRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryGasPriceRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryGasPriceResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryGasPriceResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryGasPriceResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field GasPrice", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.GasPrice.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Source", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Source = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field KptrPerUsd", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.KptrPerUsd.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field FeePer_100KGas", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.FeePer_100KGas.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 5:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field UsdPer_100KGas", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.UsdPer_100KGas.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 6:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field MinGasPrice", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.MinGasPrice.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex

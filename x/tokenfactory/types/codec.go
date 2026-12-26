@@ -15,6 +15,7 @@ func RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
 	cdc.RegisterConcrete(&MsgSetMetadata{}, "kaptra/tokenfactory/MsgSetMetadata", nil)
 	cdc.RegisterConcrete(&MsgChangeAdmin{}, "kaptra/tokenfactory/MsgChangeAdmin", nil)
 	cdc.RegisterConcrete(&MsgDisableMinting{}, "kaptra/tokenfactory/MsgDisableMinting", nil)
+	cdc.RegisterConcrete(&MsgSetMaxSupply{}, "kaptra/tokenfactory/MsgSetMaxSupply", nil)
 	cdc.RegisterConcrete(&MsgUpdateParams{}, "kaptra/tokenfactory/MsgUpdateParams", nil)
 	cdc.RegisterConcrete(&Params{}, "kaptra/x/tokenfactory/Params", nil)
 }
@@ -28,6 +29,7 @@ func RegisterInterfaces(registry codectypes.InterfaceRegistry) {
 		&MsgSetMetadata{},
 		&MsgChangeAdmin{},
 		&MsgDisableMinting{},
+		&MsgSetMaxSupply{},
 		&MsgUpdateParams{},
 	)
 	msgservice.RegisterMsgServiceDesc(registry, &_Msg_serviceDesc)

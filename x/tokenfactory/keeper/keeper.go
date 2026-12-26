@@ -207,6 +207,10 @@ func BuildMetadata(denom, name, symbol, description, uri string, decimals uint32
 	}
 }
 
+// MarketFeeBand bounds the KPTR fee priced from the market to between 1/5
+// and 5 times the fixed KPTR fee (v10-market-guard).
+const MarketFeeBand = 5
+
 // CreationFeeOptions returns what creating a token costs now: pay exactly
 // one of the returned coins. With usd_fee set, every usd denom costs usd_fee
 // and KPTR costs usd_fee at the launchpad's moving-average price (market =
@@ -228,6 +232,17 @@ func (k Keeper) CreationFeeOptions(ctx context.Context, p types.Params) (opts sd
 		}
 		if ok {
 			if amt := price.MulInt(usd).Ceil().TruncateInt(); amt.IsPositive() {
+				// a pool price can be pushed: the market fee stays within
+				// 1/5 and 5 times the fixed fee (v10-market-guard), so it can
+				// be neither nearly free nor many times the usual price
+				if fixed := p.DenomCreationFee.AmountOf(types.NativeDenom); fixed.IsPositive() {
+					if lo := fixed.QuoRaw(MarketFeeBand); amt.LT(lo) {
+						amt = lo
+					}
+					if hi := fixed.MulRaw(MarketFeeBand); amt.GT(hi) {
+						amt = hi
+					}
+				}
 				return opts.Add(sdk.NewCoin(types.NativeDenom, amt)), true, nil
 			}
 		}

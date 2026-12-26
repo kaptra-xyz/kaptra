@@ -79,6 +79,9 @@ import (
 	govkeeper "github.com/cosmos/cosmos-sdk/x/gov/keeper"
 	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
 	govv1beta1 "github.com/cosmos/cosmos-sdk/x/gov/types/v1beta1"
+	"github.com/cosmos/cosmos-sdk/x/group"
+	groupkeeper "github.com/cosmos/cosmos-sdk/x/group/keeper"
+	groupmodule "github.com/cosmos/cosmos-sdk/x/group/module"
 	"github.com/cosmos/cosmos-sdk/x/slashing"
 	slashingkeeper "github.com/cosmos/cosmos-sdk/x/slashing/keeper"
 	slashingtypes "github.com/cosmos/cosmos-sdk/x/slashing/types"
@@ -98,15 +101,22 @@ import (
 	ibctm "github.com/cosmos/ibc-go/v10/modules/light-clients/07-tendermint"
 
 	"github.com/kaptra-xyz/kaptra/crypto/mldsa44"
+	"github.com/kaptra-xyz/kaptra/crypto/slhdsa"
 	agentkeeper "github.com/kaptra-xyz/kaptra/x/agent/keeper"
 	agent "github.com/kaptra-xyz/kaptra/x/agent/module"
 	agenttypes "github.com/kaptra-xyz/kaptra/x/agent/types"
+	capturekeeper "github.com/kaptra-xyz/kaptra/x/capture/keeper"
+	capture "github.com/kaptra-xyz/kaptra/x/capture/module"
+	capturetypes "github.com/kaptra-xyz/kaptra/x/capture/types"
 	dexkeeper "github.com/kaptra-xyz/kaptra/x/dex/keeper"
 	dex "github.com/kaptra-xyz/kaptra/x/dex/module"
 	dextypes "github.com/kaptra-xyz/kaptra/x/dex/types"
 	emissionkeeper "github.com/kaptra-xyz/kaptra/x/emission/keeper"
 	emission "github.com/kaptra-xyz/kaptra/x/emission/module"
 	emissiontypes "github.com/kaptra-xyz/kaptra/x/emission/types"
+	guardkeeper "github.com/kaptra-xyz/kaptra/x/guard/keeper"
+	guard "github.com/kaptra-xyz/kaptra/x/guard/module"
+	guardtypes "github.com/kaptra-xyz/kaptra/x/guard/types"
 	launchpadkeeper "github.com/kaptra-xyz/kaptra/x/launchpad/keeper"
 	launchpad "github.com/kaptra-xyz/kaptra/x/launchpad/module"
 	launchpadtypes "github.com/kaptra-xyz/kaptra/x/launchpad/types"
@@ -155,6 +165,8 @@ var (
 		launchpadtypes.ModuleName: {authtypes.Burner},
 		// the USDC gateway mints deposits and burns withdrawals
 		gatewaytypes.ModuleName: {authtypes.Minter, authtypes.Burner},
+		// guard holds the coins of waiting transfers of guarded accounts
+		guardtypes.ModuleName: nil,
 	}
 )
 
@@ -184,6 +196,7 @@ type KaptraApp struct {
 	ConsensusParamsKeeper consensusparamkeeper.Keeper
 	FeeGrantKeeper        feegrantkeeper.Keeper
 	AuthzKeeper           authzkeeper.Keeper
+	GroupKeeper           groupkeeper.Keeper
 
 	// IBC
 	IBCKeeper      *ibckeeper.Keeper // must be a pointer so that SetRouter works
@@ -194,6 +207,8 @@ type KaptraApp struct {
 	EmissionKeeper     emissionkeeper.Keeper
 	AgentKeeper        agentkeeper.Keeper
 	PaymentsKeeper     paymentskeeper.Keeper
+	GuardKeeper        guardkeeper.Keeper
+	CaptureKeeper      capturekeeper.Keeper
 	GatewayKeeper      gatewaykeeper.Keeper
 	TokenFactoryKeeper tokenfactorykeeper.Keeper
 	DexKeeper          dexkeeper.Keeper
@@ -239,6 +254,9 @@ func NewKaptraApp(
 	// post-quantum ML-DSA-44 account keys
 	mldsa44.RegisterLegacyAminoCodec(legacyAmino)
 	mldsa44.RegisterInterfaces(interfaceRegistry)
+	// backup post-quantum scheme: SLH-DSA-SHA2-128s (hash-based, FIPS 205)
+	slhdsa.RegisterLegacyAminoCodec(legacyAmino)
+	slhdsa.RegisterInterfaces(interfaceRegistry)
 
 	bApp := baseapp.NewBaseApp(AppName, logger, db, txConfig.TxDecoder(), baseAppOptions...)
 	bApp.SetCommitMultiStoreTracer(traceStore)
@@ -262,7 +280,10 @@ func NewKaptraApp(
 		emissiontypes.StoreKey,
 		agenttypes.StoreKey,
 		paymentstypes.StoreKey,
+		guardtypes.StoreKey,
+		capturetypes.StoreKey,
 		gatewaytypes.StoreKey,
+		group.StoreKey,
 		tokenfactorytypes.StoreKey,
 		ibcexported.StoreKey,
 		ibctransfertypes.StoreKey,
@@ -377,6 +398,12 @@ func NewKaptraApp(
 		app.BankKeeper,
 	)
 
+	// Kaptra: protection against a stolen key (x/guard): a guarded account's
+	// coins leave it only through transfers that wait and can be cancelled;
+	// accounts can get a new (post-quantum) key and keep their address.
+	app.GuardKeeper = guardkeeper.NewKeeper(appCodec, runtime.NewKVStoreService(keys[guardtypes.StoreKey]), app.AccountKeeper, app.BankKeeper)
+	app.BankKeeper.AppendSendRestriction(app.GuardKeeper.SendRestriction)
+
 	// Kaptra: invoice payments for AI services (x402). 1% of every payment
 	// goes to the community pool; agents pay within their x/agent grant.
 	app.PaymentsKeeper = paymentskeeper.NewKeeper(
@@ -386,6 +413,16 @@ func NewKaptraApp(
 		app.BankKeeper,
 		app.DistrKeeper,
 		app.AgentKeeper,
+		govAuthority,
+	)
+
+	// Kaptra: capture and forward. Fingerprints of documents signed by
+	// their parties (contracts, receipts, certificates) and rights handed
+	// from one holder to the next (tickets, warranties, parcels).
+	app.CaptureKeeper = capturekeeper.NewKeeper(
+		appCodec,
+		runtime.NewKVStoreService(keys[capturetypes.StoreKey]),
+		app.AccountKeeper.AddressCodec(),
 		govAuthority,
 	)
 
@@ -448,6 +485,8 @@ func NewKaptraApp(
 	// the token creation fee in dollars: KPTR priced and dollar fees split
 	// (treasury / KPTR buyback) by the launchpad, since v9-usd-fee.
 	app.TokenFactoryKeeper.SetFeeRouter(app.LaunchpadKeeper)
+	// the network fee follows the dollar at the same KPTR price (v13-usd-gas)
+	app.EmissionKeeper.SetKptrPricer(launchpadKptrPricer{app})
 
 	// NOTE: the permissions hook rejects validators that are not allowlisted.
 	app.StakingKeeper.SetHooks(
@@ -464,6 +503,14 @@ func NewKaptraApp(
 		app.MsgServiceRouter(),
 		app.AccountKeeper,
 	)
+
+	// x/group holds the council, treasury and gateway accounts on mainnet:
+	// each member votes with their own key, so members can use keys that a
+	// legacy amino multisig cannot hold (secp256r1 from an iPhone's Secure
+	// Enclave), and a lost key is replaced by a vote of the others.
+	groupConfig := group.DefaultConfig()
+	groupConfig.MaxMetadataLen = 1024
+	app.GroupKeeper = groupkeeper.NewKeeper(keys[group.StoreKey], appCodec, app.MsgServiceRouter(), app.AccountKeeper, groupConfig)
 
 	skipUpgradeHeights := map[int64]bool{}
 	for _, h := range cast.ToIntSlice(appOpts.Get(server.FlagUnsafeSkipUpgrades)) {
@@ -515,7 +562,7 @@ func NewKaptraApp(
 		govAuthority,
 	)
 	govKeeper.SetLegacyRouter(govRouter)
-	app.GovKeeper = *govKeeper.SetHooks(govtypes.NewMultiGovHooks())
+	app.GovKeeper = *govKeeper.SetHooks(upgradeNameHooks{app: app})
 
 	evidenceKeeper := evidencekeeper.NewKeeper(
 		appCodec,
@@ -542,11 +589,14 @@ func NewKaptraApp(
 		upgrade.NewAppModule(app.UpgradeKeeper, app.AccountKeeper.AddressCodec()),
 		evidence.NewAppModule(app.EvidenceKeeper),
 		authzmodule.NewAppModule(appCodec, app.AuthzKeeper, app.AccountKeeper, app.BankKeeper, app.interfaceRegistry),
+		groupmodule.NewAppModule(appCodec, app.GroupKeeper, app.AccountKeeper, app.BankKeeper, app.interfaceRegistry),
 		consensus.NewAppModule(appCodec, app.ConsensusParamsKeeper),
 		permissions.NewAppModule(app.PermissionsKeeper),
 		emission.NewAppModule(app.EmissionKeeper),
 		agent.NewAppModule(app.AgentKeeper),
 		payments.NewAppModule(app.PaymentsKeeper),
+		guard.NewAppModule(app.GuardKeeper),
+		capture.NewAppModule(app.CaptureKeeper),
 		gateway.NewAppModule(app.GatewayKeeper),
 		tokenfactory.NewAppModule(app.TokenFactoryKeeper),
 		ibc.NewAppModule(app.IBCKeeper),
@@ -593,6 +643,7 @@ func NewKaptraApp(
 	// takes effect in the same block.
 	app.ModuleManager.SetOrderEndBlockers(
 		govtypes.ModuleName,
+		group.ModuleName,
 		permissionstypes.ModuleName,
 		stakingtypes.ModuleName,
 		genutiltypes.ModuleName,
@@ -601,6 +652,7 @@ func NewKaptraApp(
 		ibctransfertypes.ModuleName,
 		launchpadtypes.ModuleName,
 		orderbooktypes.ModuleName,
+		guardtypes.ModuleName,
 		emissiontypes.ModuleName,
 	)
 
@@ -618,6 +670,8 @@ func NewKaptraApp(
 		emissiontypes.ModuleName,
 		agenttypes.ModuleName,
 		paymentstypes.ModuleName,
+		guardtypes.ModuleName,
+		capturetypes.ModuleName,
 		gatewaytypes.ModuleName,
 		tokenfactorytypes.ModuleName,
 		ibcexported.ModuleName,
@@ -628,6 +682,7 @@ func NewKaptraApp(
 		genutiltypes.ModuleName,
 		evidencetypes.ModuleName,
 		authz.ModuleName,
+		group.ModuleName,
 		feegrant.ModuleName,
 		upgradetypes.ModuleName,
 		vestingtypes.ModuleName,
@@ -645,6 +700,8 @@ func NewKaptraApp(
 		emissiontypes.ModuleName,
 		agenttypes.ModuleName,
 		paymentstypes.ModuleName,
+		guardtypes.ModuleName,
+		capturetypes.ModuleName,
 		gatewaytypes.ModuleName,
 		tokenfactorytypes.ModuleName,
 		ibcexported.ModuleName,
@@ -655,6 +712,7 @@ func NewKaptraApp(
 		genutiltypes.ModuleName,
 		evidencetypes.ModuleName,
 		authz.ModuleName,
+		group.ModuleName,
 		feegrant.ModuleName,
 		upgradetypes.ModuleName,
 		vestingtypes.ModuleName,
@@ -699,12 +757,15 @@ func (app *KaptraApp) setAnteHandler(txConfig client.TxConfig) {
 	anteHandler, err := NewAnteHandler(HandlerOptions{
 		IBCKeeper:    app.IBCKeeper,
 		PQOnlyHeight: pqOnlyHeight(),
+		Guard:        app.GuardKeeper,
+		GasPricer:    emissionGasPricer{app},
 		HandlerOptions: ante.HandlerOptions{
 			AccountKeeper:   app.AccountKeeper,
 			BankKeeper:      app.BankKeeper,
 			SignModeHandler: txConfig.SignModeHandler(),
 			FeegrantKeeper:  app.FeeGrantKeeper,
 			SigGasConsumer:  SigVerificationGasConsumer,
+			TxFeeChecker:    NewUsdGasFeeChecker(emissionGasPricer{app}),
 		},
 	})
 	if err != nil {

@@ -274,6 +274,29 @@ func TestFixedSupplyAndFreeze(t *testing.T) {
 	require.ErrorIs(t, err, types.ErrMintingDisabled)
 }
 
+func TestSetMaxSupply(t *testing.T) {
+	f := setup(t)
+	denom := f.create(t, "dollar", "DLR", 100, 0, false)
+	set := func(who string, max int64) error {
+		_, err := f.msg.SetMaxSupply(f.ctx, &types.MsgSetMaxSupply{Sender: who, Denom: denom, MaxSupply: math.NewInt(max)})
+		return err
+	}
+	require.ErrorIs(t, set(f.bob, 500), types.ErrUnauthorized)
+	require.ErrorIs(t, set(f.alice, 0), types.ErrInvalidAmount)
+	require.ErrorIs(t, set(f.alice, 99), types.ErrMaxSupply)
+	require.NoError(t, set(f.alice, 150))
+	require.ErrorIs(t, set(f.alice, 151), types.ErrMaxSupply)
+	require.NoError(t, set(f.alice, 120))
+
+	_, err := f.msg.Mint(f.ctx, &types.MsgMint{Sender: f.alice, Amount: sdk.NewInt64Coin(denom, 21)})
+	require.ErrorIs(t, err, types.ErrMaxSupply)
+	_, err = f.msg.Mint(f.ctx, &types.MsgMint{Sender: f.alice, Amount: sdk.NewInt64Coin(denom, 20)})
+	require.NoError(t, err)
+	tok, err := f.query.Token(f.ctx, &types.QueryTokenRequest{Denom: denom})
+	require.NoError(t, err)
+	require.Equal(t, int64(120), tok.Token.Info.MaxSupply.Int64())
+}
+
 func TestChangeAndRenounceAdmin(t *testing.T) {
 	f := setup(t)
 	denom := f.create(t, "handover", "HAND", 10, 0, false)

@@ -73,7 +73,9 @@ func initRootCmd(
 	// add keybase, auxiliary RPC, query, genesis, and tx child commands
 	rootCmd.AddCommand(
 		server.StatusCommand(),
-		genesisCommand(txConfig, basicManager, AllowValidatorGenesisCmd(), SetPermissionsAdminGenesisCmd(), FundReserveGenesisCmd()),
+		genesisCommand(txConfig, basicManager, AllowValidatorGenesisCmd(), SetPermissionsAdminGenesisCmd(), FundReserveGenesisCmd(),
+			AddPeriodicVestingAccountGenesisCmd(), FundCommunityPoolGenesisCmd(),
+			AddGroupGenesisCmd(), AddGroupAccountGenesisCmd(), GrantFeesGenesisCmd()),
 		queryCommand(),
 		txCommand(),
 		keys.Commands(),

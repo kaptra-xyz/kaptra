@@ -30,6 +30,9 @@ service Msg {
   rpc ChangeAdmin(MsgChangeAdmin) returns (MsgChangeAdminResponse);
   // DisableMinting freezes the supply forever. Admin only, irreversible.
   rpc DisableMinting(MsgDisableMinting) returns (MsgDisableMintingResponse);
+  // SetMaxSupply caps the supply of a token. Admin only: not below what is
+  // issued now, and a cap that is set can only go down.
+  rpc SetMaxSupply(MsgSetMaxSupply) returns (MsgSetMaxSupplyResponse);
   // UpdateParams updates the module parameters. Only governance may call it.
   rpc UpdateParams(MsgUpdateParams) returns (MsgUpdateParamsResponse);
 }
@@ -131,6 +134,23 @@ message MsgDisableMinting {
 }
 
 message MsgDisableMintingResponse {}
+
+message MsgSetMaxSupply {
+  option (cosmos.msg.v1.signer) = "sender";
+  option (amino.name) = "kaptra/tokenfactory/MsgSetMaxSupply";
+
+  string sender = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string denom = 2;
+  // max_supply in base units, positive.
+  string max_supply = 3 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+message MsgSetMaxSupplyResponse {}
 
 message MsgUpdateParams {
   option (cosmos.msg.v1.signer) = "authority";

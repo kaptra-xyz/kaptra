@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand"
 	"testing"
+	"time"
 
 	"cosmossdk.io/core/address"
 	"cosmossdk.io/math"
@@ -188,6 +189,9 @@ func (f fx) checkBalances(t *testing.T) {
 		} else {
 			_, err := f.k.CreatorLocked.Get(f.ctx, l.Denom)
 			require.Error(t, err, "a graduated launch holds no creator share")
+			if v, err := f.k.CreatorVest.Get(f.ctx, l.Denom); err == nil {
+				tokens = v.Locked // paid out to the creator over CreatorVestSeconds
+			}
 		}
 		require.Equal(t, tokens.String(), f.bank.GetBalance(f.ctx, mod, l.Denom).Amount.String(), l.Denom)
 		return false, nil
@@ -306,9 +310,9 @@ func (f fx) pending(t *testing.T) math.Int {
 
 // the older buyback tests use 1,000-USDC pools; the depth rule has its own test
 func shallowPoolsOK(t *testing.T) {
-	old := keeper.BuybackMinPoolQuote
-	keeper.BuybackMinPoolQuote = usd(1_000)
-	t.Cleanup(func() { keeper.BuybackMinPoolQuote = old })
+	old, oldK := keeper.BuybackMinPoolQuote, keeper.BuybackMinPoolKptr
+	keeper.BuybackMinPoolQuote, keeper.BuybackMinPoolKptr = usd(1_000), usd(100)
+	t.Cleanup(func() { keeper.BuybackMinPoolQuote, keeper.BuybackMinPoolKptr = old, oldK })
 }
 
 func TestBuybackBurnsKptr(t *testing.T) {
@@ -524,9 +528,24 @@ func TestLaunchWithOwnSupplyAndCreatorShare(t *testing.T) {
 		tokRes = pool.ReserveB
 	}
 	require.Equal(t, math.NewInt(1_655_200).Mul(unit).String(), tokRes.String()) // 8M - curve
-	require.True(t, f.bank.GetBalance(f.ctx, modAddr(types.ModuleName), denom).IsZero())
-	require.Equal(t, r.CreatorTokens.String(), f.bank.GetBalance(f.ctx, f.alice, denom).Amount.String()) // paid at graduation
+	// the creator's share is paid out evenly over 90 days after graduation
+	require.Equal(t, r.CreatorTokens.String(), f.bank.GetBalance(f.ctx, modAddr(types.ModuleName), denom).Amount.String())
+	require.True(t, f.bank.GetBalance(f.ctx, f.alice, denom).Amount.IsZero(), "nothing to sell into the new pool at once")
 	f.checkBalances(t)
+	start := f.ctx.BlockTime()
+	f.ctx = f.ctx.WithBlockTime(start.Add(time.Duration(keeper.CreatorVestSeconds/3) * time.Second))
+	require.NoError(t, f.k.ReleaseCreatorShares(f.ctx))
+	require.Equal(t, r.CreatorTokens.QuoRaw(3).String(), f.bank.GetBalance(f.ctx, f.alice, denom).Amount.String(), "a third after 30 days")
+	f.checkBalances(t)
+	f.ctx = f.ctx.WithBlockTime(start.Add(time.Duration(keeper.CreatorVestSeconds+1) * time.Second))
+	require.NoError(t, f.k.ReleaseCreatorShares(f.ctx))
+	require.Equal(t, r.CreatorTokens.String(), f.bank.GetBalance(f.ctx, f.alice, denom).Amount.String(), "all of it after 90 days")
+	require.True(t, f.bank.GetBalance(f.ctx, modAddr(types.ModuleName), denom).IsZero())
+	_, err = f.k.CreatorVest.Get(f.ctx, denom)
+	require.Error(t, err)
+	f.checkBalances(t)
+
+	// the share still held survives an export and import of the state
 }
 
 func TestLaunchSupplyBounds(t *testing.T) {

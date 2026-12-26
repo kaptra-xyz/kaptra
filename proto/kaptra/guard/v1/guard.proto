@@ -1,0 +1,91 @@
+syntax = "proto3";
+package kaptra.guard.v1;
+
+import "amino/amino.proto";
+import "cosmos/base/v1beta1/coin.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "google/protobuf/any.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/guard/types";
+
+// Guard protects an account against a stolen key. While an account has a
+// guard, its coins leave it only through transfers that wait in public for
+// transfer_delay, and the owner (or the guardian) can cancel any of them.
+// Changes to the guard and to the account's key wait just as long.
+message Guard {
+  string address = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // seconds every outgoing transfer and every change waits
+  uint64 transfer_delay = 2;
+  // optional second account that may cancel transfers and changes, and,
+  // when recovery_delay is set, give the account a new key if its own is lost
+  string guardian = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // seconds a key change requested by the guardian waits (0 = the guardian
+  // cannot change the key, only cancel)
+  uint64 recovery_delay = 4;
+  // optional second key (another device: a phone's Secure Enclave, a second
+  // wallet). When set, the account sends "protected transfers": the coins
+  // wait frozen for the receiver until this key confirms them (final at once,
+  // nobody can take them back) and go back to the owner when transfer_delay
+  // passes without a confirmation. Owner-asked changes to the guard or key
+  // then need this key too, or wait UnconfirmedChangeDelay.
+  string confirmer = 5 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// PendingTransfer is a transfer that waits for its release time. Its coins are
+// held by the guard module until then.
+message PendingTransfer {
+  uint64 id = 1;
+  string owner = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  string to = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  repeated cosmos.base.v1beta1.Coin amount = 4 [
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true,
+    (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins"
+  ];
+  // unix seconds
+  int64 requested_at = 5;
+  // for a plain guarded transfer: when it is paid out; for a protected
+  // transfer (needs_confirm): when it expires and goes back to the owner
+  int64 release_at = 6;
+  // a protected transfer: paid only when the confirmer confirms it
+  bool needs_confirm = 7;
+}
+
+enum ChangeKind {
+  CHANGE_KIND_UNSPECIFIED = 0;
+  // new guard settings
+  CHANGE_KIND_SET_GUARD = 1;
+  // remove the guard
+  CHANGE_KIND_REMOVE_GUARD = 2;
+  // new key for the account, asked by the owner
+  CHANGE_KIND_ROTATE_KEY = 3;
+  // new key for the account, asked by the guardian (lost key)
+  CHANGE_KIND_RECOVER = 4;
+}
+
+// PendingChange is a change to a guarded account that waits. An account has at
+// most one.
+message PendingChange {
+  string owner = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  ChangeKind kind = 2;
+  Guard new_guard = 3;
+  google.protobuf.Any new_pub_key = 4 [(cosmos_proto.accepts_interface) = "cosmos.crypto.PubKey"];
+  string requested_by = 5 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  int64 requested_at = 6;
+  int64 apply_at = 7;
+  // names this very change: the second key confirms it by id, so another
+  // change cannot take its place between the look and the confirmation
+  uint64 id = 8;
+}
+
+message GenesisState {
+  repeated Guard guards = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  repeated PendingTransfer transfers = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  repeated PendingChange changes = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  uint64 next_transfer_id = 4;
+  // accounts that refuse protected (not yet final) transfers
+  repeated string refuse_protected = 5 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // waiting removals without the second key (MsgRemoveGuard.without_second_key)
+  repeated PendingChange exits = 6 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}

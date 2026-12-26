@@ -1,0 +1,27 @@
+syntax = "proto3";
+package kaptra.crypto.slhdsa;
+
+import "amino/amino.proto";
+import "gogoproto/gogo.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/crypto/slhdsa";
+
+// PubKey is a post-quantum SLH-DSA-SHA2-128s (FIPS 205) public key, 32 bytes.
+// SLH-DSA rests on hash functions only: the backup scheme in case a weakness
+// is found in the lattice math of ML-DSA.
+message PubKey {
+  option (amino.name) = "kaptra/PubKeySLHDSA128s";
+  option (amino.message_encoding) = "key_field";
+  option (gogoproto.goproto_stringer) = false;
+
+  bytes key = 1;
+}
+
+// PrivKey is an SLH-DSA-SHA2-128s private key, stored as its 48-byte seed
+// (SK.seed, SK.prf, PK.seed).
+message PrivKey {
+  option (amino.name) = "kaptra/PrivKeySLHDSA128s";
+  option (amino.message_encoding) = "key_field";
+
+  bytes key = 1;
+}

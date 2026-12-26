@@ -48,6 +48,19 @@ type Keeper struct {
 	// StopIndex holds waiting stops per market side, the first to fire first.
 	StopIndex  collections.KeySet[BookKey]
 	OwnerStops collections.KeySet[collections.Pair[[]byte, uint64]]
+	// StopMarkets: the markets that have at least one waiting stop, so the
+	// end blocker walks only those and not every market ever made
+	// (v10-market-guard).
+	StopMarkets collections.KeySet[string]
+	// StopPrice: market -> the price stop orders watch: the last fill worth
+	// at least StopTriggerNotionalFactor minimum orders (v10-market-guard).
+	StopPrice collections.Map[string, math.LegacyDec]
+	// StopQueue: (turn, market) of the markets whose stop price moved since
+	// the end blocker last looked, or that still have stops to fire. Idle
+	// markets are not in it and cost nothing (v18-market-guard-fixes).
+	StopQueue  collections.KeySet[collections.Pair[uint64, string]]
+	StopQueued collections.Map[string, uint64]
+	StopTurn   collections.Sequence
 }
 
 // NewKeeper creates the order book keeper. feeCollector is the module that
@@ -83,6 +96,12 @@ func NewKeeper(
 			collections.TripleKeyCodec(collections.StringKey, collections.BytesKey, collections.Uint64Key)),
 		OwnerStops: collections.NewKeySet(sb, types.OwnerStopsKey, "owner_stops",
 			collections.PairKeyCodec(collections.BytesKey, collections.Uint64Key)),
+		StopMarkets: collections.NewKeySet(sb, types.StopMarketsKey, "stop_markets", collections.StringKey),
+		StopPrice:   collections.NewMap(sb, types.StopPriceKey, "stop_price", collections.StringKey, sdk.LegacyDecValue),
+		StopQueue: collections.NewKeySet(sb, types.StopQueueKey, "stop_queue",
+			collections.PairKeyCodec(collections.Uint64Key, collections.StringKey)),
+		StopQueued: collections.NewMap(sb, types.StopQueuedKey, "stop_queued", collections.StringKey, collections.Uint64Value),
+		StopTurn:   collections.NewSequence(sb, types.StopTurnKey, "stop_turn"),
 	}
 	schema, err := sb.Build()
 	if err != nil {
@@ -154,17 +173,30 @@ type PlaceResult struct {
 	QuoteAmount math.Int
 	Fee         math.Int
 	Resting     bool
+
+	fills  uint32   // maker orders taken or removed
+	capped bool     // stopped by the fill limit while the prices still meet
+	refund math.Int // escrow given back
 }
 
 // PlaceOrder escrows the order, matches it against the best opposite orders
 // and rests (GTC), returns (IOC) or refuses (POST_ONLY) the rest.
 func (k Keeper) PlaceOrder(ctx context.Context, owner sdk.AccAddress, base, quote string, side types.Side,
 	price math.LegacyDec, qty math.Int, tif types.TimeInForce,
-) (res PlaceResult, err error) {
+) (PlaceResult, error) {
 	params, err := k.Params.Get(ctx)
 	if err != nil {
-		return res, err
+		return PlaceResult{}, err
 	}
+	return k.place(ctx, params, owner, base, quote, side, price, qty, tif, false)
+}
+
+// place is PlaceOrder with given params. more is set for a fired stop: what
+// the fill limit leaves is not rested but returned with res.capped, for the
+// next turn, and it may be below the minimum order.
+func (k Keeper) place(ctx context.Context, params types.Params, owner sdk.AccAddress, base, quote string, side types.Side,
+	price math.LegacyDec, qty math.Int, tif types.TimeInForce, more bool,
+) (res PlaceResult, err error) {
 	if err := params.ValidateMarket(base, quote); err != nil {
 		return res, err
 	}
@@ -185,7 +217,7 @@ func (k Keeper) PlaceOrder(ctx context.Context, owner sdk.AccAddress, base, quot
 	if qty.IsNil() || !qty.IsPositive() {
 		return res, fmt.Errorf("%w: quantity must be positive", types.ErrInvalidAmount)
 	}
-	if n := types.QuoteFor(qty, price); n.LT(params.MinNotional) {
+	if n := types.QuoteFor(qty, price); !more && n.LT(params.MinNotional) {
 		return res, fmt.Errorf("%w: %s%s < %s%s", types.ErrBelowNotional, n, quote, params.MinNotional, quote)
 	}
 	best, has, err := k.best(ctx, base, quote, opposite(side))
@@ -220,7 +252,7 @@ func (k Keeper) PlaceOrder(ctx context.Context, owner sdk.AccAddress, base, quot
 		return res, err
 	}
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
-	res = PlaceResult{OrderID: id, Filled: math.ZeroInt(), QuoteAmount: math.ZeroInt(), Fee: math.ZeroInt()}
+	res = PlaceResult{OrderID: id, Filled: math.ZeroInt(), QuoteAmount: math.ZeroInt(), Fee: math.ZeroInt(), refund: math.ZeroInt()}
 	rem := qty
 	received := math.ZeroInt() // base for a buy, quote for a sell
 	market, err := k.market(ctx, base, quote)
@@ -228,8 +260,9 @@ func (k Keeper) PlaceOrder(ctx context.Context, owner sdk.AccAddress, base, quot
 		return res, err
 	}
 	ownerStr := owner.String()
+	var stopPrice math.LegacyDec
 
-	for fills := uint32(0); rem.IsPositive() && fills < params.MaxFills; fills++ {
+	for ; rem.IsPositive() && res.fills < params.MaxFills; res.fills++ {
 		maker, ok, err := k.best(ctx, base, quote, opposite(side))
 		if err != nil {
 			return res, err
@@ -245,6 +278,29 @@ func (k Keeper) PlaceOrder(ctx context.Context, owner sdk.AccAddress, base, quot
 		}
 		fill := math.MinInt(rem, maker.Remaining)
 		quoteAmt := types.QuoteFor(fill, maker.Price)
+		if side == types.SIDE_BUY && quoteAmt.IsPositive() {
+			// the taker pays the rounding, never the resting seller: many
+			// tiny buys at a price with decimals would otherwise each take
+			// up to one base unit of quote from the maker (v10-market-guard)
+			quoteAmt = types.QuoteForUp(fill, maker.Price)
+			if quoteAmt.GT(escrow) {
+				// the rounding of earlier fills used up the last units: buy
+				// what is still paid for
+				fill = types.Affordable(escrow, maker.Price)
+				if !fill.IsPositive() {
+					break
+				}
+				quoteAmt = types.QuoteForUp(fill, maker.Price)
+			}
+		}
+		if side == types.SIDE_SELL && quoteAmt.GT(maker.Escrow) {
+			// a buy that rested a few units short before v18: it must not
+			// stand in the way of the orders behind it
+			if err := k.removeOrder(ctx, maker, "short_escrow"); err != nil {
+				return res, err
+			}
+			continue
+		}
 		if !quoteAmt.IsPositive() {
 			if !types.QuoteFor(maker.Remaining, maker.Price).IsPositive() {
 				if err := k.removeOrder(ctx, maker, "dust"); err != nil {
@@ -282,6 +338,9 @@ func (k Keeper) PlaceOrder(ctx context.Context, owner sdk.AccAddress, base, quot
 		res.QuoteAmount = res.QuoteAmount.Add(quoteAmt)
 
 		market.LastPrice = maker.Price
+		if quoteAmt.GTE(params.MinNotional.MulRaw(types.StopTriggerNotionalFactor)) {
+			stopPrice = maker.Price
+		}
 		market.LastHeight = sdkCtx.BlockHeight()
 		market.VolumeBase = market.VolumeBase.Add(fill)
 		market.VolumeQuote = market.VolumeQuote.Add(quoteAmt)
@@ -313,6 +372,14 @@ func (k Keeper) PlaceOrder(ctx context.Context, owner sdk.AccAddress, base, quot
 			return res, err
 		}
 	}
+	if !stopPrice.IsNil() {
+		if err := k.StopPrice.Set(ctx, types.MarketKey(base, quote), stopPrice); err != nil {
+			return res, err
+		}
+		if err := k.queueStops(ctx, types.MarketKey(base, quote)); err != nil {
+			return res, err
+		}
+	}
 
 	// the taker's receipt, less the fee
 	if received.IsPositive() {
@@ -335,7 +402,20 @@ func (k Keeper) PlaceOrder(ctx context.Context, owner sdk.AccAddress, base, quot
 		}
 	}
 
-	rest := tif != types.TIME_IN_FORCE_IOC && rem.IsPositive() && types.QuoteFor(rem, price).IsPositive()
+	if side == types.SIDE_BUY && rem.IsPositive() {
+		// each fill rounded the cost up, so the escrow may no longer cover
+		// all of the rest: an order that rests short would fail every sell
+		// that reaches it
+		rem = math.MinInt(rem, types.Affordable(escrow, price))
+	}
+	if more && rem.IsPositive() && res.fills >= params.MaxFills {
+		opp, ok, err := k.best(ctx, base, quote, opposite(side))
+		if err != nil {
+			return res, err
+		}
+		res.capped = ok && crosses(side, price, opp.Price)
+	}
+	rest := !res.capped && tif != types.TIME_IN_FORCE_IOC && rem.IsPositive() && types.QuoteFor(rem, price).IsPositive()
 	if rest {
 		// Never rest an order that still crosses the book (the loop above can
 		// stop at max_fills, or on self-trades, before the prices meet). A
@@ -368,6 +448,7 @@ func (k Keeper) PlaceOrder(ctx context.Context, owner sdk.AccAddress, base, quot
 		}
 		res.Resting = true
 	} else if escrow.IsPositive() {
+		res.refund = escrow
 		if err := k.bankKeeper.SendCoinsFromModuleToAccount(ctx, types.ModuleName, owner,
 			sdk.NewCoins(sdk.NewCoin(escrowDenom, escrow))); err != nil {
 			return res, err

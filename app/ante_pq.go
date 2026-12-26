@@ -12,10 +12,11 @@ import (
 	authsigning "github.com/cosmos/cosmos-sdk/x/auth/signing"
 
 	"github.com/kaptra-xyz/kaptra/crypto/mldsa44"
+	"github.com/kaptra-xyz/kaptra/crypto/slhdsa"
 )
 
 // PQOnlyHeight is the block height from which every transaction signer must
-// use a post-quantum ML-DSA-44 key. "0" (the default) switches the rule off:
+// use a post-quantum key (ML-DSA-44 or SLH-DSA). "0" (the default) switches the rule off:
 // classic secp256k1 keys keep working and post-quantum accounts are optional.
 //
 // It is a build-time setting because all validators must agree on it:
@@ -24,8 +25,8 @@ import (
 //
 // Turning it on for a running chain is a coordinated software upgrade.
 // Accounts that still have a classic key at that height can no longer sign
-// anything, so their owners must move the funds to a post-quantum address
-// before it. Genesis transactions (height 0) are never affected.
+// anything, so their owners must give them a post-quantum key before it
+// (kaptrad tx guard rotate-key keeps the address) or move the funds. Genesis transactions (height 0) are never affected.
 var PQOnlyHeight = "0"
 
 // pqOnlyHeight parses PQOnlyHeight; a malformed value must stop the node
@@ -69,9 +70,11 @@ func (d RequirePQDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool
 		if acc == nil {
 			return ctx, errorsmod.Wrapf(sdkerrors.ErrUnknownAddress, "account %s does not exist", sdk.AccAddress(signer))
 		}
-		if _, ok := acc.GetPubKey().(*mldsa44.PubKey); !ok {
+		switch acc.GetPubKey().(type) {
+		case *mldsa44.PubKey, *slhdsa.PubKey:
+		default:
 			return ctx, errorsmod.Wrapf(sdkerrors.ErrInvalidPubKey,
-				"account %s does not use a post-quantum key; since block %d only ML-DSA-44 signatures are accepted",
+				"account %s does not use a post-quantum key; since block %d only ML-DSA-44 and SLH-DSA signatures are accepted (an account can move to one with kaptrad tx guard rotate-key)",
 				sdk.AccAddress(signer), d.height)
 		}
 	}

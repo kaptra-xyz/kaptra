@@ -1,0 +1,82 @@
+syntax = "proto3";
+package kaptra.guard.v1;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "google/api/annotations.proto";
+import "kaptra/guard/v1/guard.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/guard/types";
+
+service Query {
+  // Account returns the guard of an account (if any), its waiting change and
+  // its waiting transfers.
+  rpc Account(QueryAccountRequest) returns (QueryAccountResponse) {
+    option (google.api.http).get = "/kaptra/guard/v1/account/{address}";
+  }
+  // Guarding lists the accounts that name this address as their guardian.
+  rpc Guarding(QueryGuardingRequest) returns (QueryGuardingResponse) {
+    option (google.api.http).get = "/kaptra/guard/v1/guarding/{guardian}";
+  }
+  // Incoming lists waiting transfers to an address: protected ones (not
+  // final until confirmed) and plain guarded ones (paid at release_at).
+  rpc Incoming(QueryIncomingRequest) returns (QueryIncomingResponse) {
+    option (google.api.http).get = "/kaptra/guard/v1/incoming/{address}";
+  }
+  // Confirming lists the accounts whose second key (confirmer) is this
+  // address, with their protected transfers waiting for it.
+  rpc Confirming(QueryConfirmingRequest) returns (QueryConfirmingResponse) {
+    option (google.api.http).get = "/kaptra/guard/v1/confirming/{confirmer}";
+  }
+  // Transfer returns one waiting transfer by id (not found = paid out,
+  // cancelled, rejected or expired; see the transaction events).
+  rpc Transfer(QueryTransferRequest) returns (QueryTransferResponse) {
+    option (google.api.http).get = "/kaptra/guard/v1/transfer/{id}";
+  }
+}
+
+message QueryAccountRequest {
+  string address = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+message QueryAccountResponse {
+  Guard guard = 1;
+  PendingChange change = 2;
+  repeated PendingTransfer transfers = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // the waiting removal that only the owner can stop, if any
+  PendingChange exit = 4;
+}
+
+message QueryGuardingRequest {
+  string guardian = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+message QueryGuardingResponse {
+  repeated Guard guards = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryIncomingRequest {
+  string address = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+message QueryIncomingResponse {
+  repeated PendingTransfer transfers = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // the address refuses protected transfers
+  bool refuse_protected = 2;
+}
+
+message QueryConfirmingRequest {
+  string confirmer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+message QueryConfirmingResponse {
+  repeated Guard guards = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  repeated PendingTransfer transfers = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  repeated PendingChange changes = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // waiting removals this key cannot stop (to warn the owner)
+  repeated PendingChange exits = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryTransferRequest {
+  uint64 id = 1;
+}
+message QueryTransferResponse {
+  PendingTransfer transfer = 1;
+}

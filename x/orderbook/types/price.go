@@ -44,3 +44,9 @@ func QuoteFor(qty math.Int, price math.LegacyDec) math.Int {
 func QuoteForUp(qty math.Int, price math.LegacyDec) math.Int {
 	return price.MulInt(qty).Ceil().TruncateInt()
 }
+
+// Affordable returns the largest quantity whose cost at price, rounded up,
+// fits into escrow.
+func Affordable(escrow math.Int, price math.LegacyDec) math.Int {
+	return math.LegacyNewDecFromInt(escrow).QuoTruncate(price).TruncateInt()
+}

@@ -4,15 +4,26 @@ package kaptra.emission.v1;
 import "amino/amino.proto";
 import "cosmos_proto/cosmos.proto";
 import "gogoproto/gogo.proto";
+import "google/api/annotations.proto";
 import "kaptra/emission/v1/emission.proto";
 
 option go_package = "github.com/kaptra-xyz/kaptra/x/emission/types";
 
 // Query defines the emission Query service.
 service Query {
-  rpc Params(QueryParamsRequest) returns (QueryParamsResponse);
+  rpc Params(QueryParamsRequest) returns (QueryParamsResponse) {
+    option (google.api.http).get = "/kaptra/emission/v1/params";
+  }
   // Status reports supply, reserve and burn statistics.
-  rpc Status(QueryStatusRequest) returns (QueryStatusResponse);
+  rpc Status(QueryStatusRequest) returns (QueryStatusResponse) {
+    option (google.api.http).get = "/kaptra/emission/v1/status";
+  }
+  // GasPrice is the gas price the network asks now (ukptr per gas) and what
+  // a 100,000-gas transaction costs in KPTR and in dollars. Wallets and game
+  // servers set their fee from it.
+  rpc GasPrice(QueryGasPriceRequest) returns (QueryGasPriceResponse) {
+    option (google.api.http).get = "/kaptra/emission/v1/gas_price";
+  }
 }
 
 message QueryParamsRequest {}
@@ -32,4 +43,22 @@ message QueryStatusResponse {
   uint64 current_period = 6;
   string current_block_reward = 7 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false];
   string reserve_address = 8 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+message QueryGasPriceRequest {}
+
+message QueryGasPriceResponse {
+  // gas_price is ukptr per unit of gas; pay at least gas_limit * gas_price.
+  string gas_price = 1 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false];
+  // source: "market" (dollar-priced from the KPTR market), "fixed" (no
+  // reliable KPTR price: max_gas_price) or "validators" (before v13-usd-gas).
+  string source = 2;
+  // kptr_per_usd is ukptr per micro-dollar when source is "market".
+  string kptr_per_usd = 3 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false];
+  // fee_per_100k_gas is the fee of a 100,000-gas transaction in ukptr.
+  string fee_per_100k_gas = 4 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false];
+  // usd_per_100k_gas is the same fee in micro-dollars (0 without a market price).
+  string usd_per_100k_gas = 5 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false];
+  // min_gas_price is the least gas price a block accepts.
+  string min_gas_price = 6 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false];
 }

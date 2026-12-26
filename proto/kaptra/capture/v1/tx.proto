@@ -1,0 +1,127 @@
+syntax = "proto3";
+package kaptra.capture.v1;
+
+import "amino/amino.proto";
+import "cosmos/msg/v1/msg.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "kaptra/capture/v1/capture.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/capture/types";
+
+service Msg {
+  option (cosmos.msg.v1.service) = true;
+
+  // Capture records a document fingerprint and the parties who must sign it.
+  rpc Capture(MsgCapture) returns (MsgCaptureResponse);
+  // Sign signs one slot of a record (and claims it with an invitation).
+  rpc Sign(MsgSign) returns (MsgSignResponse);
+  // Decline refuses to sign: the record is closed as DECLINED.
+  rpc Decline(MsgDecline) returns (MsgDeclineResponse);
+  // Cancel withdraws a record that is not complete yet (creator only).
+  rpc Cancel(MsgCancel) returns (MsgCancelResponse);
+  // Forward hands the rights of a complete, transferable record to another
+  // account.
+  rpc Forward(MsgForward) returns (MsgForwardResponse);
+  // Revoke withdraws a complete, revocable record (creator only).
+  rpc Revoke(MsgRevoke) returns (MsgRevokeResponse);
+  // UpdateParams changes the limits (governance or the admin council).
+  rpc UpdateParams(MsgUpdateParams) returns (MsgUpdateParamsResponse);
+}
+
+// SlotSpec is a slot as the creator asks for it: a known signer or an
+// invitation key, never both.
+message SlotSpec {
+  string role = 1;
+  string signer = 2 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  bytes invite_key = 3;
+}
+
+message MsgCapture {
+  option (cosmos.msg.v1.signer) = "creator";
+  option (amino.name) = "kaptra/capture/MsgCapture";
+
+  string creator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  bytes hash = 2;
+  string kind = 3;
+  bytes meta_hash = 4;
+  repeated SlotSpec slots = 5 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  int64 deadline = 6;
+  bool transferable = 7;
+  bool revocable = 8;
+}
+message MsgCaptureResponse {
+  uint64 id = 1;
+}
+
+message MsgSign {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "kaptra/capture/MsgSign";
+
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  uint64 id = 2;
+  uint32 slot = 3;
+  // hash must equal the record's hash: the signer confirms the very document
+  // their app showed them.
+  bytes hash = 4;
+  bytes mark_hash = 5;
+  // invite_sig is the ed25519 signature, by the slot's invitation key, of
+  // InviteSignBytes(chain_id, id, slot, signer). Only for an unclaimed slot.
+  bytes invite_sig = 6;
+  // evidence_type and evidence_hash: an optional outside legal signature,
+  // see Slot.
+  string evidence_type = 7;
+  bytes evidence_hash = 8;
+}
+message MsgSignResponse {
+  bool complete = 1;
+}
+
+message MsgDecline {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "kaptra/capture/MsgDecline";
+
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  uint64 id = 2;
+  uint32 slot = 3;
+  bytes invite_sig = 4;
+}
+message MsgDeclineResponse {}
+
+message MsgCancel {
+  option (cosmos.msg.v1.signer) = "creator";
+  option (amino.name) = "kaptra/capture/MsgCancel";
+
+  string creator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  uint64 id = 2;
+}
+message MsgCancelResponse {}
+
+message MsgForward {
+  option (cosmos.msg.v1.signer) = "holder";
+  option (amino.name) = "kaptra/capture/MsgForward";
+
+  string holder = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  uint64 id = 2;
+  string to = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  bytes note_hash = 4;
+}
+message MsgForwardResponse {}
+
+message MsgRevoke {
+  option (cosmos.msg.v1.signer) = "creator";
+  option (amino.name) = "kaptra/capture/MsgRevoke";
+
+  string creator = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  uint64 id = 2;
+}
+message MsgRevokeResponse {}
+
+message MsgUpdateParams {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "kaptra/capture/MsgUpdateParams";
+
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  Params params = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+message MsgUpdateParamsResponse {}

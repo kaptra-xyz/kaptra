@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"cosmossdk.io/core/address"
+	"cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 )
@@ -19,4 +20,13 @@ type BankKeeper interface {
 	GetSupply(ctx context.Context, denom string) sdk.Coin
 	SendCoinsFromModuleToModule(ctx context.Context, senderModule, recipientModule string, amt sdk.Coins) error
 	BurnCoins(ctx context.Context, moduleName string, amt sdk.Coins) error
+}
+
+// KptrPricer prices KPTR in dollars for the dollar-priced gas price (the
+// launchpad's manipulation-resistant moving average over the network's
+// dollar stablecoins).
+type KptrPricer interface {
+	// KptrPerUsdUnit returns ukptr per micro-dollar, or false when KPTR has
+	// no deep, warmed-up market.
+	KptrPerUsdUnit(ctx context.Context) (math.LegacyDec, bool, error)
 }

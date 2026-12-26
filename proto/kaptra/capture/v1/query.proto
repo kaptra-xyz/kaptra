@@ -1,0 +1,74 @@
+syntax = "proto3";
+package kaptra.capture.v1;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "google/api/annotations.proto";
+import "kaptra/capture/v1/capture.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/capture/types";
+
+service Query {
+  rpc Params(QueryParamsRequest) returns (QueryParamsResponse) {
+    option (google.api.http).get = "/kaptra/capture/v1/params";
+  }
+  // Record returns one record by id, with EXPIRED filled in.
+  rpc Record(QueryRecordRequest) returns (QueryRecordResponse) {
+    option (google.api.http).get = "/kaptra/capture/v1/record/{id}";
+  }
+  // ByHash finds the records of a document: scan the QR code or drop the
+  // file, hash it, ask here.
+  rpc ByHash(QueryByHashRequest) returns (QueryRecordsResponse) {
+    option (google.api.http).get = "/kaptra/capture/v1/by_hash/{hash}";
+  }
+  // BySigner lists the records an account must sign or has signed (the
+  // wallet's "to sign" list), newest first.
+  rpc BySigner(QueryByAccountRequest) returns (QueryRecordsResponse) {
+    option (google.api.http).get = "/kaptra/capture/v1/by_signer/{address}";
+  }
+  // ByHolder lists the records whose rights an account holds now.
+  rpc ByHolder(QueryByAccountRequest) returns (QueryRecordsResponse) {
+    option (google.api.http).get = "/kaptra/capture/v1/by_holder/{address}";
+  }
+  // Forwards returns the chain of holders of a record.
+  rpc Forwards(QueryForwardsRequest) returns (QueryForwardsResponse) {
+    option (google.api.http).get = "/kaptra/capture/v1/forwards/{id}";
+  }
+}
+
+message QueryParamsRequest {}
+message QueryParamsResponse {
+  Params params = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryRecordRequest {
+  uint64 id = 1;
+}
+message QueryRecordResponse {
+  Record record = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryByHashRequest {
+  // hash in hex (64 characters).
+  string hash = 1;
+}
+
+message QueryByAccountRequest {
+  string address = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // start_after: return ids below this one (0 = from the newest).
+  uint64 start_after = 2;
+  // limit: at most 100, default 50.
+  uint32 limit = 3;
+}
+
+message QueryRecordsResponse {
+  repeated Record records = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+message QueryForwardsRequest {
+  uint64 id = 1;
+}
+message QueryForwardsResponse {
+  repeated Forward forwards = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}

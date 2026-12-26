@@ -99,6 +99,9 @@ message StopOrder {
   TimeInForce time_in_force = 10;
   int64 created_height = 11;
   int64 created_time = 12;
+  // the stop has fired and part of it is sold: quantity is what is left, and
+  // the end blocker goes on with it whatever the price does now
+  bool triggered = 13;
 }
 
 message GenesisState {

@@ -8,15 +8,21 @@ package mldsa44
 
 import (
 	"bytes"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha512"
 	"crypto/subtle"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/cloudflare/circl/sign/mldsa/mldsa44"
 	"github.com/cometbft/cometbft/crypto/tmhash"
+	"github.com/cosmos/go-bip39"
 
 	"github.com/cosmos/cosmos-sdk/codec"
+	"github.com/cosmos/cosmos-sdk/codec/legacy"
 	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
 	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
 )
@@ -50,6 +56,13 @@ func RegisterInterfaces(registry codectypes.InterfaceRegistry) {
 	registry.RegisterImplementations((*cryptotypes.PrivKey)(nil), &PrivKey{})
 }
 
+// The SDK's own amino codec (codec/legacy) must know the key too: gas
+// simulation (ConsumeTxSizeGasDecorator) amino-encodes the stored public key of
+// every signer, and without this every simulation for an ML-DSA account whose
+// key is already on chain panics ("unregistered concrete type"). Only
+// simulation reads it, so this does not change how blocks are processed.
+func init() { RegisterLegacyAminoCodec(legacy.Cdc) }
+
 // RegisterLegacyAminoCodec registers the key types for amino JSON.
 func RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
 	cdc.RegisterConcrete(&PubKey{}, PubKeyName, nil)
@@ -63,6 +76,24 @@ func GenPrivKey() *PrivKey {
 		panic(err)
 	}
 	return &PrivKey{Key: seed}
+}
+
+// walletSeedKey separates the post-quantum key from the classic keys of the
+// same words. The Kaptra wallet (apps/app) derives it the same way.
+var walletSeedKey = []byte("kaptra mldsa44")
+
+// PrivKeyFromMnemonic gives the post-quantum key that the Kaptra wallet shows
+// for these recovery words (no BIP-39 passphrase):
+//
+//	seed = HMAC-SHA512(key "kaptra mldsa44", BIP-39 seed of the words)[0:32]
+func PrivKeyFromMnemonic(mnemonic string) (*PrivKey, error) {
+	words := strings.Join(strings.Fields(strings.ToLower(mnemonic)), " ")
+	if _, err := bip39.MnemonicToByteArray(words); err != nil { // also checks the checksum
+		return nil, errors.New("mldsa44: invalid recovery words")
+	}
+	mac := hmac.New(sha512.New, walletSeedKey)
+	mac.Write(bip39.NewSeed(words, ""))
+	return &PrivKey{Key: mac.Sum(nil)[:SeedSize]}, nil
 }
 
 func (pk *PrivKey) expand() (*mldsa44.PublicKey, *mldsa44.PrivateKey) {

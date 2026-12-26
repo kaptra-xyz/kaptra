@@ -129,6 +129,8 @@ func (AppModule) AutoCLIOptions() *autocliv1.ModuleOptions {
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "denom"}, {ProtoField: "new_admin"}}},
 				{RpcMethod: "DisableMinting", Use: "freeze-supply [denom]", Short: "Disable minting forever (admin only, irreversible)",
 					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "denom"}}},
+				{RpcMethod: "SetMaxSupply", Use: "set-max-supply [denom] [max-supply]", Short: "Cap the supply; a cap can only go down (admin only)",
+					PositionalArgs: []*autocliv1.PositionalArgDescriptor{{ProtoField: "denom"}, {ProtoField: "max_supply"}}},
 				{RpcMethod: "UpdateParams", Skip: true, GovProposal: true},
 			},
 		},

@@ -8,6 +8,7 @@ import (
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 
 	"github.com/kaptra-xyz/kaptra/crypto/mldsa44"
+	"github.com/kaptra-xyz/kaptra/crypto/slhdsa"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/x/auth/ante"
@@ -22,6 +23,11 @@ type HandlerOptions struct {
 	// PQOnlyHeight is the height from which only post-quantum signers are
 	// accepted; 0 disables the rule (see RequirePQDecorator).
 	PQOnlyHeight int64
+	// Guard lets guarded accounts sign only x/guard messages.
+	Guard GuardChecker
+	// GasPricer gives the highest gas price, for the fee limit of guarded
+	// accounts.
+	GasPricer GasPricer
 }
 
 // NewAnteHandler returns the standard Cosmos SDK ante handler chain. It is the
@@ -46,9 +52,11 @@ func NewAnteHandler(options HandlerOptions) (sdk.AnteHandler, error) {
 		ante.NewValidateBasicDecorator(),
 		ante.NewTxTimeoutHeightDecorator(),
 		ante.NewValidateMemoDecorator(options.AccountKeeper),
+		NewGuardDecorator(options.Guard),
+		NewGuardFeeDecorator(options.Guard, options.GasPricer), // before the fee is taken
 		ante.NewConsumeGasForTxSizeDecorator(options.AccountKeeper),
 		ante.NewDeductFeeDecorator(options.AccountKeeper, options.BankKeeper, options.FeegrantKeeper, options.TxFeeChecker),
-		ante.NewSetPubKeyDecorator(options.AccountKeeper), // must be called before all signature verification decorators
+		NewSetPubKeyDecorator(options.AccountKeeper), // SDK's, plus rotated keys (x/guard); before all signature verification
 		NewRequirePQDecorator(options.AccountKeeper, options.PQOnlyHeight),
 		ante.NewValidateSigCountDecorator(options.AccountKeeper),
 		ante.NewSigGasConsumeDecorator(options.AccountKeeper, options.SigGasConsumer),
@@ -64,8 +72,12 @@ func NewAnteHandler(options HandlerOptions) (sdk.AnteHandler, error) {
 // multisig). The large ML-DSA signature is also paid for through the per-byte
 // transaction size cost.
 func SigVerificationGasConsumer(meter storetypes.GasMeter, sig signing.SignatureV2, params authtypes.Params) error {
-	if _, ok := sig.PubKey.(*mldsa44.PubKey); ok {
+	switch sig.PubKey.(type) {
+	case *mldsa44.PubKey:
 		meter.ConsumeGas(mldsa44.VerifyGasCost, "ante verify: mldsa44")
+		return nil
+	case *slhdsa.PubKey:
+		meter.ConsumeGas(slhdsa.VerifyGasCost, "ante verify: slhdsa")
 		return nil
 	}
 	return ante.DefaultSigVerificationGasConsumer(meter, sig, params)

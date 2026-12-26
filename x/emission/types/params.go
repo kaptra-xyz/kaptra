@@ -20,7 +20,9 @@ const DefaultBlocksPerPeriod = uint64(2 * 365 * 24 * 60 * 60 / 5)
 //   - 500,000,000 KPTR reward reserve released with a reward that drops by 20%
 //     every 2 years (first 2-year period releases 100,000,000 KPTR; the series
 //     converges to the size of the reserve, ~89% is out after 20 years);
-//   - 50% of transaction fees are burned.
+//   - 50% of transaction fees are burned;
+//   - the network fee is priced in dollars, $0.0005 per 100,000 gas, and
+//     never dearer than 0.0025 ukptr per gas (v13-usd-gas).
 func DefaultParams() Params {
 	return Params{
 		Denom:               DefaultDenom,
@@ -29,6 +31,9 @@ func DefaultParams() Params {
 		RewardDecay:         math.LegacyNewDecWithPrec(8, 1),
 		BlocksPerPeriod:     DefaultBlocksPerPeriod,
 		FeeBurnRatio:        math.LegacyNewDecWithPrec(5, 1),
+		UsdGasPrice:         DefaultUsdGasPrice,
+		MinGasPrice:         DefaultMinGasPrice,
+		MaxGasPrice:         DefaultMaxGasPrice,
 	}
 }
 
@@ -54,6 +59,30 @@ func (p Params) Validate() error {
 	}
 	if p.FeeBurnRatio.IsNil() || p.FeeBurnRatio.IsNegative() || p.FeeBurnRatio.GT(math.LegacyOneDec()) {
 		return fmt.Errorf("fee_burn_ratio must be within [0, 1], got %s", p.FeeBurnRatio)
+	}
+	// the gas price fields are all empty (validators price gas themselves,
+	// as before v13-usd-gas) or all set
+	if !p.UsdGasOn() {
+		if p.MinGas().IsPositive() || p.UsdGas().IsPositive() {
+			return errors.New("min_gas_price and usd_gas_price need a positive max_gas_price")
+		}
+		if p.MinGas().IsNegative() || p.UsdGas().IsNegative() || p.MaxGas().IsNegative() {
+			return errors.New("gas prices must not be negative")
+		}
+		return nil
+	}
+	if !p.MinGas().IsPositive() {
+		return errors.New("min_gas_price must be positive: blocks must not take free transactions")
+	}
+	if p.MinGas().GT(p.MaxGas()) {
+		return fmt.Errorf("min_gas_price %s is above max_gas_price %s", p.MinGas(), p.MaxGas())
+	}
+	if p.UsdGas().IsNegative() {
+		return errors.New("usd_gas_price must not be negative")
+	}
+	// a typo of a few zeros must not make every transaction cost a fortune
+	if p.MaxGas().GT(math.LegacyOneDec()) {
+		return fmt.Errorf("max_gas_price %s is above 1 ukptr per gas", p.MaxGas())
 	}
 	return nil
 }

@@ -83,4 +83,31 @@ message GenesisState {
   repeated Launch launches = 2 [(gogoproto.nullable) = false];
   repeated FeeStats fees = 3 [(gogoproto.nullable) = false];
   string kptr_burned = 4 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // creator shares the module still holds (v7-creator-lock, v10-market-guard)
+  repeated CreatorLock creator_locks = 5 [(gogoproto.nullable) = false];
+  // the moving-average KPTR prices that guard the buyback and the dollar fee
+  repeated RefPrice ref_prices = 6 [(gogoproto.nullable) = false];
+}
+
+// CreatorLock is the creator's share of a launch that the module still holds.
+// Before the token moves to the exchange vest_end is 0 and all of it waits;
+// after, it is paid out evenly from vest_start to vest_end (unix seconds),
+// so the creator cannot sell the whole share into the new pool at once
+// (v10-market-guard).
+message CreatorLock {
+  string denom = 1;
+  string creator = 2;
+  // still held by the module
+  string locked = 3 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // the whole share when the vesting started
+  string vest_total = 4 [(cosmos_proto.scalar) = "cosmos.Int", (gogoproto.customtype) = "cosmossdk.io/math.Int", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  int64 vest_start = 5;
+  int64 vest_end = 6;
+}
+
+// RefPrice is the moving average of the KPTR price in one quote's pool.
+message RefPrice {
+  string denom = 1;
+  string price = 2 [(cosmos_proto.scalar) = "cosmos.Dec", (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec", (gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  int64 since = 3;
 }

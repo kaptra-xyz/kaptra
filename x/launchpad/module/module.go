@@ -86,8 +86,14 @@ func (am AppModule) RegisterServices(cfg module.Configurator) {
 // BeginBlock updates the reference prices that guard the buyback.
 func (am AppModule) BeginBlock(ctx context.Context) error { return am.keeper.UpdateBuybackPrices(ctx) }
 
-// EndBlock buys back KPTR with the pending fees and burns it.
-func (am AppModule) EndBlock(ctx context.Context) error { return am.keeper.Buyback(ctx) }
+// EndBlock pays out the creators' vested shares, then buys back KPTR with
+// the pending fees and burns it.
+func (am AppModule) EndBlock(ctx context.Context) error {
+	if err := am.keeper.ReleaseCreatorShares(ctx); err != nil {
+		return err
+	}
+	return am.keeper.Buyback(ctx)
+}
 
 func (am AppModule) InitGenesis(ctx sdk.Context, cdc codec.JSONCodec, data json.RawMessage) {
 	var gs types.GenesisState

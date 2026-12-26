@@ -47,6 +47,9 @@ type Keeper struct {
 	// money. Launches made before v7 paid it at
 	// launch and have no entry here.
 	CreatorLocked collections.Map[string, math.Int]
+	// CreatorVest: denom -> the creator's share after the token moved to the
+	// exchange, paid out evenly over CreatorVestSeconds (v10-market-guard).
+	CreatorVest collections.Map[string, types.CreatorLock]
 }
 
 func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, addressCodec address.Codec,
@@ -65,6 +68,7 @@ func NewKeeper(cdc codec.BinaryCodec, storeService storetypes.KVStoreService, ad
 		RefPrice:      collections.NewMap(sb, types.RefPriceKey, "ref_price", collections.StringKey, sdk.LegacyDecValue),
 		RefSince:      collections.NewMap(sb, types.RefSinceKey, "ref_since", collections.StringKey, collections.Int64Value),
 		CreatorLocked: collections.NewMap(sb, types.CreatorLockedKey, "creator_locked", collections.StringKey, sdk.IntValue),
+		CreatorVest:   collections.NewMap(sb, types.CreatorVestKey, "creator_vest", collections.StringKey, codec.CollValue[types.CreatorLock](cdc)),
 	}
 	schema, err := sb.Build()
 	if err != nil {
@@ -100,6 +104,23 @@ func (k Keeper) InitGenesis(ctx context.Context, gs types.GenesisState) error {
 			return err
 		}
 	}
+	for _, c := range gs.CreatorLocks {
+		if c.VestEnd == 0 {
+			if err := k.CreatorLocked.Set(ctx, c.Denom, c.Locked); err != nil {
+				return err
+			}
+		} else if err := k.CreatorVest.Set(ctx, c.Denom, c); err != nil {
+			return err
+		}
+	}
+	for _, r := range gs.RefPrices {
+		if err := k.RefPrice.Set(ctx, r.Denom, r.Price); err != nil {
+			return err
+		}
+		if err := k.RefSince.Set(ctx, r.Denom, r.Since); err != nil {
+			return err
+		}
+	}
 	burned := gs.KptrBurned
 	if burned.IsNil() {
 		burned = math.ZeroInt()
@@ -126,6 +147,32 @@ func (k Keeper) ExportGenesis(ctx context.Context) (*types.GenesisState, error) 
 		return false, nil
 	})
 	if err != nil {
+		return nil, err
+	}
+	if err := k.CreatorLocked.Walk(ctx, nil, func(denom string, amt math.Int) (bool, error) {
+		l, err := k.Launches.Get(ctx, denom)
+		if err != nil {
+			return true, err
+		}
+		gs.CreatorLocks = append(gs.CreatorLocks, types.CreatorLock{Denom: denom, Creator: l.Creator, Locked: amt, VestTotal: amt})
+		return false, nil
+	}); err != nil {
+		return nil, err
+	}
+	if err := k.CreatorVest.Walk(ctx, nil, func(_ string, c types.CreatorLock) (bool, error) {
+		gs.CreatorLocks = append(gs.CreatorLocks, c)
+		return false, nil
+	}); err != nil {
+		return nil, err
+	}
+	if err := k.RefPrice.Walk(ctx, nil, func(denom string, price math.LegacyDec) (bool, error) {
+		since, err := k.RefSince.Get(ctx, denom)
+		if errors.Is(err, collections.ErrNotFound) {
+			since, err = 0, nil
+		}
+		gs.RefPrices = append(gs.RefPrices, types.RefPrice{Denom: denom, Price: price, Since: since})
+		return err != nil, err
+	}); err != nil {
 		return nil, err
 	}
 	gs.KptrBurned, err = k.KptrBurned.Get(ctx)
@@ -168,6 +215,12 @@ func (k Keeper) distributeFee(ctx context.Context, p types.Params, denom string,
 	toTreasury := math.ZeroInt()
 	if p.Treasury != "" {
 		toTreasury = p.TreasuryRatio.MulInt(fee).TruncateInt()
+		// the buyback trades only quotes the launchpad accepts: a fee in any
+		// other coin would wait for it forever, so it all goes to the
+		// treasury (v10-market-guard)
+		if !isQuote(p, denom) {
+			toTreasury = fee
+		}
 		if toTreasury.IsPositive() {
 			addr, err := k.addressCodec.StringToBytes(p.Treasury)
 			if err != nil {
@@ -181,6 +234,15 @@ func (k Keeper) distributeFee(ctx context.Context, p types.Params, denom string,
 	f.ToTreasury = f.ToTreasury.Add(toTreasury)
 	f.PendingBuyback = f.PendingBuyback.Add(fee.Sub(toTreasury))
 	return k.Fees.Set(ctx, denom, f)
+}
+
+func isQuote(p types.Params, denom string) bool {
+	for _, q := range p.Quotes {
+		if q.Denom == denom {
+			return true
+		}
+	}
+	return false
 }
 
 // Buyback guard. The buyback sells fees for KPTR with no one watching the
@@ -207,6 +269,22 @@ const BuybackWarmupBlocks = int64(100)
 // least this much of the quote (5,000 USDC or USDT, 6 decimals), since
 // v7-creator-lock.
 var BuybackMinPoolQuote = math.NewInt(5_000_000_000)
+
+// BuybackMinPoolKptr: the pool must also hold at least 10,000 KPTR, since
+// v10-market-guard. A pool with 5,000 USDC against a pinch of KPTR prices
+// KPTR at thousands of dollars: the buyback would pay that price and the
+// dollar fee would cost almost no KPTR.
+var BuybackMinPoolKptr = math.NewInt(10_000_000_000)
+
+// BuybackMaxStep: the reference price moves at most 1% per block, since
+// v10-market-guard, so a price pushed for one block cannot move the dollar
+// fee or the buyback (it took ~50 blocks of a pushed price before).
+var BuybackMaxStep = math.LegacyNewDecWithPrec(1, 2)
+
+// CreatorVestSeconds: once the token is on the exchange the creator's share
+// is paid out evenly over 90 days, since v10-market-guard, so it cannot be
+// sold into the new pool at once.
+const CreatorVestSeconds = int64(90 * 24 * 3600)
 
 // poolReserves returns the reserves of the quote/KPTR pool.
 func (k Keeper) poolReserves(ctx context.Context, quote string) (id uint64, rQuote, rKptr math.Int, found bool, err error) {
@@ -251,7 +329,15 @@ func (k Keeper) UpdateBuybackPrices(ctx context.Context) error {
 		} else if err != nil {
 			return err
 		} else {
-			ref = ref.Add(spot.Sub(ref).Mul(BuybackPriceSmoothing))
+			step := spot.Sub(ref).Mul(BuybackPriceSmoothing)
+			if lim := ref.Mul(BuybackMaxStep); step.Abs().GT(lim) {
+				if step.IsNegative() {
+					step = lim.Neg()
+				} else {
+					step = lim
+				}
+			}
+			ref = ref.Add(step)
 		}
 		if err := k.RefPrice.Set(ctx, q.Denom, ref); err != nil {
 			return err
@@ -284,11 +370,11 @@ func (k Keeper) KptrPerUsdUnit(ctx context.Context, usdDenoms []string) (math.Le
 		if height-since < BuybackWarmupBlocks || !ref.IsPositive() {
 			continue
 		}
-		_, reserve, _, ok, err := k.poolReserves(ctx, d)
+		_, reserve, rKptr, ok, err := k.poolReserves(ctx, d)
 		if err != nil {
 			return math.LegacyDec{}, false, err
 		}
-		if !ok || reserve.LT(BuybackMinPoolQuote) {
+		if !ok || reserve.LT(BuybackMinPoolQuote) || rKptr.LT(BuybackMinPoolKptr) {
 			continue
 		}
 		if ref.GT(best) {
@@ -360,8 +446,8 @@ func (k Keeper) Buyback(ctx context.Context) error {
 		return err
 	}
 	for _, f := range stats {
-		id, reserve, _, found, err := k.poolReserves(ctx, f.Denom)
-		if err != nil || !found {
+		id, reserve, rKptr, found, err := k.poolReserves(ctx, f.Denom)
+		if err != nil || !found || rKptr.LT(BuybackMinPoolKptr) {
 			continue
 		}
 		// a thin pool can be created with any price and its average waited out:
@@ -408,6 +494,57 @@ func (k Keeper) Buyback(ctx context.Context) error {
 		}
 		sdkCtx.EventManager().EmitEvent(sdk.NewEvent("launchpad_buyback",
 			sdk.NewAttribute("spent", amt.String()+f.Denom), sdk.NewAttribute("kptr_burned", out.String()+types.NativeDenom)))
+	}
+	return nil
+}
+
+// ReleaseCreatorShares pays every vesting creator what has come due since
+// the token moved to the exchange. It runs at the end of every block.
+func (k Keeper) ReleaseCreatorShares(ctx context.Context) error {
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	now := sdkCtx.BlockTime().Unix()
+	var due []types.CreatorLock
+	if err := k.CreatorVest.Walk(ctx, nil, func(_ string, c types.CreatorLock) (bool, error) {
+		due = append(due, c)
+		return false, nil
+	}); err != nil {
+		return err
+	}
+	for _, c := range due {
+		vested := c.VestTotal
+		if now < c.VestEnd {
+			elapsed := now - c.VestStart
+			if elapsed < 0 {
+				elapsed = 0
+			}
+			vested = c.VestTotal.MulRaw(elapsed).QuoRaw(c.VestEnd - c.VestStart)
+		}
+		pay := vested.Sub(c.VestTotal.Sub(c.Locked))
+		if pay.GT(c.Locked) {
+			pay = c.Locked
+		}
+		if !pay.IsPositive() {
+			continue
+		}
+		creator, err := k.addressCodec.StringToBytes(c.Creator)
+		if err != nil {
+			return err
+		}
+		if err := k.bankKeeper.SendCoinsFromModuleToAccount(ctx, types.ModuleName, creator, sdk.NewCoins(sdk.NewCoin(c.Denom, pay))); err != nil {
+			return err
+		}
+		c.Locked = c.Locked.Sub(pay)
+		if c.Locked.IsZero() {
+			err = k.CreatorVest.Remove(ctx, c.Denom)
+		} else {
+			err = k.CreatorVest.Set(ctx, c.Denom, c)
+		}
+		if err != nil {
+			return err
+		}
+		sdkCtx.EventManager().EmitEvent(sdk.NewEvent("launchpad_creator_share",
+			sdk.NewAttribute("denom", c.Denom), sdk.NewAttribute("creator", c.Creator),
+			sdk.NewAttribute("tokens", pay.String()), sdk.NewAttribute("still_locked", c.Locked.String())))
 	}
 	return nil
 }
@@ -502,16 +639,13 @@ func (k Keeper) graduate(ctx context.Context, p types.Params, l *types.Launch) e
 		return err
 	}
 	if err == nil {
+		// the creator's share is paid out evenly from now on (ReleaseCreatorShares)
 		if locked.IsPositive() {
-			creator, err := k.addressCodec.StringToBytes(l.Creator)
-			if err != nil {
+			now := sdk.UnwrapSDKContext(ctx).BlockTime().Unix()
+			if err := k.CreatorVest.Set(ctx, l.Denom, types.CreatorLock{Denom: l.Denom, Creator: l.Creator,
+				Locked: locked, VestTotal: locked, VestStart: now, VestEnd: now + CreatorVestSeconds}); err != nil {
 				return err
 			}
-			if err := k.bankKeeper.SendCoinsFromModuleToAccount(ctx, types.ModuleName, creator, sdk.NewCoins(sdk.NewCoin(l.Denom, locked))); err != nil {
-				return err
-			}
-			sdk.UnwrapSDKContext(ctx).EventManager().EmitEvent(sdk.NewEvent("launchpad_creator_share",
-				sdk.NewAttribute("denom", l.Denom), sdk.NewAttribute("creator", l.Creator), sdk.NewAttribute("tokens", locked.String())))
 		}
 		if err := k.CreatorLocked.Remove(ctx, l.Denom); err != nil {
 			return err

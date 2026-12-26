@@ -46,7 +46,32 @@ func (k Keeper) InitGenesis(ctx context.Context, gs types.GenesisState) error {
 	}
 	// make sure the module account exists
 	k.accountKeeper.GetModuleAccount(ctx, types.ModuleName)
-	return nil
+	// the stop price is not exported: it starts from the last price
+	if err := k.SeedStopPrices(ctx); err != nil {
+		return err
+	}
+	return k.QueueAllStops(ctx)
+}
+
+// SeedStopPrices starts the stop price of every market that has none from
+// its last price, and lists the markets with waiting stops. Run by the
+// v10-market-guard upgrade and by InitGenesis.
+func (k Keeper) SeedStopPrices(ctx context.Context) error {
+	if err := k.Markets.Walk(ctx, nil, func(key string, m types.Market) (bool, error) {
+		if m.LastPrice.IsNil() || !m.LastPrice.IsPositive() {
+			return false, nil
+		}
+		has, err := k.StopPrice.Has(ctx, key)
+		if err != nil || has {
+			return err != nil, err
+		}
+		return false, k.StopPrice.Set(ctx, key, m.LastPrice)
+	}); err != nil {
+		return err
+	}
+	return k.Stops.Walk(ctx, nil, func(_ uint64, o types.StopOrder) (bool, error) {
+		return false, k.StopMarkets.Set(ctx, types.MarketKey(o.BaseDenom, o.QuoteDenom))
+	})
 }
 
 // ExportGenesis exports the state.
