@@ -18,6 +18,9 @@ import (
 	"github.com/cosmos/cosmos-sdk/x/group"
 
 	capturetypes "github.com/kaptra-xyz/kaptra/x/capture/types"
+
+	hyperlanetypes "github.com/bcp-innovations/hyperlane-cosmos/x/core/types"
+	warptypes "github.com/bcp-innovations/hyperlane-cosmos/x/warp/types"
 	emissiontypes "github.com/kaptra-xyz/kaptra/x/emission/types"
 	gatewaytypes "github.com/kaptra-xyz/kaptra/x/gateway/types"
 	guardtypes "github.com/kaptra-xyz/kaptra/x/guard/types"
@@ -221,6 +224,13 @@ func checkUpgradeNames(msgs []sdk.Msg) error {
 	return nil
 }
 
+// UpgradeHyperlane adds the Hyperlane bridge modules (x/hyperlane core and
+// x/warp, collateral routes only) for a rehearsal on the test network. New
+// stores only, nothing migrates; nothing is bridged until someone creates a
+// mailbox, a security module and a warp route by transactions. On a chain
+// that never ran v15-confirm (the test network) it also does that step.
+const UpgradeHyperlane = "v17-hyperlane"
+
 type usdFeeUpgradeInfo struct {
 	UsdFee    string   `json:"usd_fee"`
 	UsdDenoms []string `json:"usd_denoms"`
@@ -383,6 +393,24 @@ func (app *KaptraApp) RegisterUpgradeHandlers() {
 			return vm, app.GuardKeeper.BackfillReceivers(ctx)
 		})
 
+	app.UpgradeKeeper.SetUpgradeHandler(UpgradeHyperlane,
+		func(ctx context.Context, _ upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {
+			vm, err := app.ModuleManager.RunMigrations(ctx, app.configurator, fromVM)
+			if err != nil {
+				return nil, err
+			}
+			// The test network went from v14-capture straight here: do the
+			// v15-confirm step too (rebuilding the receiver index is idempotent).
+			done, err := app.UpgradeKeeper.GetDoneHeight(ctx, UpgradeConfirm)
+			if err != nil {
+				return nil, err
+			}
+			if done == 0 {
+				return vm, app.GuardKeeper.BackfillReceivers(ctx)
+			}
+			return vm, nil
+		})
+
 	upgradeInfo, err := app.UpgradeKeeper.ReadUpgradeInfoFromDisk()
 	if err != nil {
 		panic(fmt.Errorf("failed to read upgrade info from disk: %w", err))
@@ -405,6 +433,11 @@ func (app *KaptraApp) RegisterUpgradeHandlers() {
 	if upgradeInfo.Name == UpgradeCapture && !app.UpgradeKeeper.IsSkipHeight(upgradeInfo.Height) {
 		app.SetStoreLoader(upgradetypes.UpgradeStoreLoader(upgradeInfo.Height, &storetypes.StoreUpgrades{
 			Added: []string{capturetypes.StoreKey},
+		}))
+	}
+	if upgradeInfo.Name == UpgradeHyperlane && !app.UpgradeKeeper.IsSkipHeight(upgradeInfo.Height) {
+		app.SetStoreLoader(upgradetypes.UpgradeStoreLoader(upgradeInfo.Height, &storetypes.StoreUpgrades{
+			Added: []string{hyperlanetypes.ModuleName, warptypes.ModuleName},
 		}))
 	}
 }

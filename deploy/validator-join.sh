@@ -9,11 +9,14 @@
 # kaptrad (once; --rebuild to build again), creates the operator
 # key, redeems the invite (the network allowlists and funds the operator),
 # syncs the node from a recent snapshot (state sync), then creates the
-# validator, and installs kaptra-autoupgrade, which builds and switches the
-# binary for every on-chain upgrade. Safe to run again: finished steps are skipped.
+# validator, and puts the node under Cosmovisor with kaptra-autoupgrade, which
+# fetch and switch the binary for every on-chain upgrade. Safe to run again: finished steps are skipped.
 #
 # Options: --api https://kaptra.xyz (the invite service)  --rpc <url,url> (state-sync RPC)
 #          --no-build (use the kaptrad already installed)  --rebuild  --no-firewall
+#          --release-key '<allowed-signers line>'  the network owner's release key: the
+#             source must carry its signature, and kaptra-autoupgrade will require it for
+#             every upgrade (the invite command checks this script with the same key first)
 # Keys: the operator key is in /var/lib/kaptra/node (keyring "test"); the
 # consensus key is /var/lib/kaptra/node/config/priv_validator_key.json. Back both up.
 set -euo pipefail
@@ -31,6 +34,7 @@ while [ $# -gt 0 ]; do
     --no-build) BUILD=0; shift ;;
     --rebuild) BUILD=1; shift ;;
     --no-firewall) NO_FW=1; shift ;;
+    --release-key) RELEASE_KEY="$2"; shift 2 ;;
     *) echo "unknown option $1" >&2; exit 1 ;;
   esac
 done
@@ -75,6 +79,13 @@ if [ "$BUILD" = 1 ]; then
   step "Source from $API"
   curl -fsS --max-time 300 -H "X-Invite: $INVITE" "$API/api/join/source" -o /tmp/kaptra-src.tar.gz \
     || { echo "could not download the source: is the invite code right? ($API/api/join/source)" >&2; exit 1; }
+  if [ -n "${RELEASE_KEY:-}" ]; then
+    echo "$RELEASE_KEY" > /tmp/kaptra-release-signers
+    curl -fsS --max-time 60 -H "X-Invite: $INVITE" "$API/api/join/source.sig" -o /tmp/kaptra-src.tar.gz.sig \
+      && ssh-keygen -Y verify -f /tmp/kaptra-release-signers -I kaptra-release -n kaptra-upgrade -s /tmp/kaptra-src.tar.gz.sig < /tmp/kaptra-src.tar.gz >/dev/null \
+      || { echo "the source is not signed by the release key: stopping (ask the network owner)" >&2; exit 1; }
+    echo "source signature: OK"
+  fi
   rm -rf $SRC.new && mkdir -p $SRC.new && tar -xzf /tmp/kaptra-src.tar.gz -C $SRC.new && rm -f /tmp/kaptra-src.tar.gz
   rm -rf $SRC && mv $SRC.new $SRC
   if ! /usr/local/go/bin/go version 2>/dev/null | grep -q "go$GO_VERSION "; then
@@ -212,7 +223,13 @@ fi
 run query staking validator "$VALOPER" $N -o json | jq '{moniker: .validator.description.moniker, status: .validator.status, jailed: (.validator.jailed // false), tokens: .validator.tokens}'
 if [ "$TEST" != 1 ] && [ -f $SRC/deploy/validator-autoupgrade.sh ]; then
   step "Automatic upgrades (the node follows on-chain upgrades by itself)"
-  bash $SRC/deploy/validator-autoupgrade.sh install
+  [ -n "${RELEASE_KEY:-}" ] && bash $SRC/deploy/validator-autoupgrade.sh pin-key "$RELEASE_KEY"
+  if [ -f $SRC/deploy/server-cosmovisor.sh ]; then
+    # Cosmovisor swaps the binary at the upgrade height; kaptra-autoupgrade prepares it
+    KAPTRA_NODE_HOME="$HOME_DIR" bash $SRC/deploy/server-cosmovisor.sh install
+  else
+    bash $SRC/deploy/validator-autoupgrade.sh install
+  fi
 fi
 cat <<TXT
 

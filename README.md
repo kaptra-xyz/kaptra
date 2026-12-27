@@ -42,28 +42,37 @@ Also in this repository:
 - [`web/`](web/README.md): the static website with `llms.txt` and machine-readable chain data.
 - [`deploy/`](deploy/README.md): scripts to run a testnet and validators on Ubuntu servers.
 
-## Code that runs on mainnet
+## Code that runs on the testnet (this branch)
 
-`kaptra-mainnet-1` has run the `v18-market-guard-fixes` version since block
-46,150. The chain code in this repository (`app/`, `cmd/kaptrad/`, `crypto/`,
-`proto/`, `x/`) is that version, including two modules that were missing here
-before:
+This branch, `testnet`, holds the chain code that `kaptra-testnet-1` has run
+since block 628,089. The upgrade is called `v18-market-guard-fixes`, as on
+mainnet, but the testnet build has two more modules: `hyperlane` and `warp`
+from [hyperlane-cosmos](https://github.com/bcp-innovations/hyperlane-cosmos)
+v1.1.0, a bridge to EVM chains that is being tried on the testnet only.
 
-| Module | What it does | Docs |
-| --- | --- | --- |
-| `x/guard` | Protected accounts: transfers that wait and can be cancelled, a second key that confirms them, account recovery and key rotation. | [docs/protected-transfer.md](docs/protected-transfer.md), [docs/post-quantum.md](docs/post-quantum.md) |
-| `x/capture` | Document fingerprints signed by up to 8 parties, and rights passed from holder to holder. | [docs/capture.md](docs/capture.md) |
+The `main` branch holds the mainnet code. A build from `main` cannot join the
+testnet, and a build from this branch cannot join mainnet. The difference is in
+four files: `git diff main testnet -- app go.mod go.sum`.
 
 Build it with Go 1.25.5:
 
 ```sh
-GOTOOLCHAIN=go1.25.5 CGO_ENABLED=0 go build -trimpath -buildvcs=false -o kaptrad ./cmd/kaptrad
+V=github.com/cosmos/cosmos-sdk/version
+GOTOOLCHAIN=go1.25.5 CGO_ENABLED=0 go build -trimpath -buildvcs=false \
+  -ldflags "-X $V.Name=kaptra -X $V.AppName=kaptrad -X $V.Version=v18-market-guard-fixes" \
+  -o kaptrad ./cmd/kaptrad
 ```
 
-The SHA-256 of this build differs from the
-[published binary](https://kaptra.xyz/releases/mainnet-v18/kaptrad): Go writes
-package paths into the binary, and the published one was built under another
+The SHA-256 of this build differs from the binary in the on-chain upgrade plan:
+Go writes package paths into the binary, and that one was built under another
 module path. The chain logic is the same.
+
+A new node uses state sync. Syncing from block 1 needs the binaries of all
+earlier upgrades, and the early ones are not published. The setup script,
+[deploy/validator-join.sh](deploy/validator-join.sh), needs an invite code from
+the network operator. With `--no-build` it uses the `kaptrad` you built
+yourself, installed as `/usr/local/bin/kaptrad`. In that case it does not set
+up automatic upgrades.
 
 ## Quick start
 

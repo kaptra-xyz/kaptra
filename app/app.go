@@ -108,6 +108,13 @@ import (
 	capturekeeper "github.com/kaptra-xyz/kaptra/x/capture/keeper"
 	capture "github.com/kaptra-xyz/kaptra/x/capture/module"
 	capturetypes "github.com/kaptra-xyz/kaptra/x/capture/types"
+
+	hyperlanecore "github.com/bcp-innovations/hyperlane-cosmos/x/core"
+	hyperlanekeeper "github.com/bcp-innovations/hyperlane-cosmos/x/core/keeper"
+	hyperlanetypes "github.com/bcp-innovations/hyperlane-cosmos/x/core/types"
+	hyperlanewarp "github.com/bcp-innovations/hyperlane-cosmos/x/warp"
+	warpkeeper "github.com/bcp-innovations/hyperlane-cosmos/x/warp/keeper"
+	warptypes "github.com/bcp-innovations/hyperlane-cosmos/x/warp/types"
 	dexkeeper "github.com/kaptra-xyz/kaptra/x/dex/keeper"
 	dex "github.com/kaptra-xyz/kaptra/x/dex/module"
 	dextypes "github.com/kaptra-xyz/kaptra/x/dex/types"
@@ -167,6 +174,11 @@ var (
 		gatewaytypes.ModuleName: {authtypes.Minter, authtypes.Burner},
 		// guard holds the coins of waiting transfers of guarded accounts
 		guardtypes.ModuleName: nil,
+		// Hyperlane: the core module holds interchain gas payments; warp holds
+		// the KPTR locked while it is on another chain (collateral routes only,
+		// so neither may mint).
+		hyperlanetypes.ModuleName: nil,
+		warptypes.ModuleName:      nil,
 	}
 )
 
@@ -209,6 +221,8 @@ type KaptraApp struct {
 	PaymentsKeeper     paymentskeeper.Keeper
 	GuardKeeper        guardkeeper.Keeper
 	CaptureKeeper      capturekeeper.Keeper
+	HyperlaneKeeper    *hyperlanekeeper.Keeper
+	WarpKeeper         warpkeeper.Keeper
 	GatewayKeeper      gatewaykeeper.Keeper
 	TokenFactoryKeeper tokenfactorykeeper.Keeper
 	DexKeeper          dexkeeper.Keeper
@@ -282,6 +296,8 @@ func NewKaptraApp(
 		paymentstypes.StoreKey,
 		guardtypes.StoreKey,
 		capturetypes.StoreKey,
+		hyperlanetypes.ModuleName,
+		warptypes.ModuleName,
 		gatewaytypes.StoreKey,
 		group.StoreKey,
 		tokenfactorytypes.StoreKey,
@@ -424,6 +440,27 @@ func NewKaptraApp(
 		runtime.NewKVStoreService(keys[capturetypes.StoreKey]),
 		app.AccountKeeper.AddressCodec(),
 		govAuthority,
+	)
+
+	// Hyperlane (bridge to EVM chains). Mailboxes, security modules (ISM) and
+	// warp routes are created by transactions; only collateral routes are
+	// enabled: KPTR is locked here and its copy lives on the other chain.
+	hypKeeper := hyperlanekeeper.NewKeeper(
+		appCodec,
+		app.AccountKeeper.AddressCodec(),
+		runtime.NewKVStoreService(keys[hyperlanetypes.ModuleName]),
+		govAuthority,
+		app.BankKeeper,
+	)
+	app.HyperlaneKeeper = &hypKeeper
+	app.WarpKeeper = warpkeeper.NewKeeper(
+		appCodec,
+		app.AccountKeeper.AddressCodec(),
+		runtime.NewKVStoreService(keys[warptypes.ModuleName]),
+		govAuthority,
+		app.BankKeeper,
+		app.HyperlaneKeeper,
+		[]int32{int32(warptypes.HYP_TOKEN_TYPE_COLLATERAL)},
 	)
 
 	// Kaptra: USDC gateway. Dollars bought with a card arrive as USDC on Base;
@@ -597,6 +634,8 @@ func NewKaptraApp(
 		payments.NewAppModule(app.PaymentsKeeper),
 		guard.NewAppModule(app.GuardKeeper),
 		capture.NewAppModule(app.CaptureKeeper),
+		hyperlanecore.NewAppModule(appCodec, app.HyperlaneKeeper),
+		hyperlanewarp.NewAppModule(appCodec, app.WarpKeeper),
 		gateway.NewAppModule(app.GatewayKeeper),
 		tokenfactory.NewAppModule(app.TokenFactoryKeeper),
 		ibc.NewAppModule(app.IBCKeeper),
@@ -672,6 +711,8 @@ func NewKaptraApp(
 		paymentstypes.ModuleName,
 		guardtypes.ModuleName,
 		capturetypes.ModuleName,
+		hyperlanetypes.ModuleName,
+		warptypes.ModuleName,
 		gatewaytypes.ModuleName,
 		tokenfactorytypes.ModuleName,
 		ibcexported.ModuleName,
@@ -702,6 +743,8 @@ func NewKaptraApp(
 		paymentstypes.ModuleName,
 		guardtypes.ModuleName,
 		capturetypes.ModuleName,
+		hyperlanetypes.ModuleName,
+		warptypes.ModuleName,
 		gatewaytypes.ModuleName,
 		tokenfactorytypes.ModuleName,
 		ibcexported.ModuleName,
