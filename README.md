@@ -45,34 +45,18 @@ Also in this repository:
 ## Code that runs on the testnet (this branch)
 
 This branch, `testnet`, holds the chain code that `kaptra-testnet-1` has run
-since block 628,089. The upgrade is called `v18-market-guard-fixes`, as on
-mainnet, but the testnet build has two more modules: `hyperlane` and `warp`
-from [hyperlane-cosmos](https://github.com/bcp-innovations/hyperlane-cosmos)
-v1.1.0, a bridge to EVM chains that is being tried on the testnet only.
+since block 855,841 (upgrade `v19-reserve`, tag `testnet-v19-reserve`). It has
+three modules that mainnet does not have: `hyperlane` and `warp` from
+[hyperlane-cosmos](https://github.com/bcp-innovations/hyperlane-cosmos) v1.1.0,
+a bridge to EVM chains, and `reserve`. They are being tried on the testnet only.
 
 The `main` branch holds the mainnet code. A build from `main` cannot join the
-testnet, and a build from this branch cannot join mainnet. The difference is in
-four files: `git diff main testnet -- app go.mod go.sum`.
+testnet, and a build from this branch cannot join mainnet. See the difference
+with `git diff main testnet -- app x proto go.mod go.sum`.
 
-Build it with Go 1.25.5:
-
-```sh
-V=github.com/cosmos/cosmos-sdk/version
-GOTOOLCHAIN=go1.25.5 CGO_ENABLED=0 go build -trimpath -buildvcs=false \
-  -ldflags "-X $V.Name=kaptra -X $V.AppName=kaptrad -X $V.Version=v18-market-guard-fixes" \
-  -o kaptrad ./cmd/kaptrad
-```
-
-The SHA-256 of this build differs from the binary in the on-chain upgrade plan:
-Go writes package paths into the binary, and that one was built under another
-module path. The chain logic is the same.
-
-A new node uses state sync. Syncing from block 1 needs the binaries of all
-earlier upgrades, and the early ones are not published. The setup script,
-[deploy/validator-join.sh](deploy/validator-join.sh), needs an invite code from
-the network operator. With `--no-build` it uses the `kaptrad` you built
-yourself, installed as `/usr/local/bin/kaptrad`. In that case it does not set
-up automatic upgrades.
+The build is reproducible and gives the same SHA-256 as the binary in the
+on-chain upgrade plan. Build steps, genesis, state sync and validator setup
+without a join script: [docs/testnet-node.md](docs/testnet-node.md).
 
 ## Quick start
 

@@ -1,0 +1,45 @@
+# Builds the testnet binary from a pushed tag testnet-<version>, compares it with the
+# SHA-256 in docs/testnet-node.md (the one in the on-chain upgrade plan), and publishes it
+# with SHA256SUMS and a signed build attestation.
+#   check: gh attestation verify kaptrad --repo kaptra-xyz/kaptra
+name: Testnet release
+on:
+  push:
+    tags: ["testnet-v*"]
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.25.5"
+          cache: false
+      - name: Build
+        run: |
+          V=github.com/cosmos/cosmos-sdk/version
+          GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false \
+            -ldflags "-X $V.Name=kaptra -X $V.AppName=kaptrad -X $V.Version=${TAG#testnet-}" \
+            -o kaptrad ./cmd/kaptrad
+          sha256sum kaptrad | tee SHA256SUMS
+      - name: Compare with the documented hash
+        run: |
+          want=$(sed -n 's/^| Binary SHA-256 | `\([0-9a-f]\{64\}\)`.*/\1/p' docs/testnet-node.md)
+          [ -n "$want" ] && echo "$want  kaptrad" | sha256sum -c -
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            kaptrad
+            SHA256SUMS
+      - name: Release
+        run: |
+          gh release create "$TAG" kaptrad SHA256SUMS --prerelease --verify-tag \
+            --title "Testnet ${TAG#testnet-}" \
+            --notes "Binary for kaptra-testnet-1 (linux/amd64). Not for mainnet. Manual setup: https://github.com/kaptra-xyz/kaptra/blob/$TAG/docs/testnet-node.md"

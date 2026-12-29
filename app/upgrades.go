@@ -24,6 +24,7 @@ import (
 	emissiontypes "github.com/kaptra-xyz/kaptra/x/emission/types"
 	gatewaytypes "github.com/kaptra-xyz/kaptra/x/gateway/types"
 	guardtypes "github.com/kaptra-xyz/kaptra/x/guard/types"
+	reservetypes "github.com/kaptra-xyz/kaptra/x/reserve/types"
 	tokenfactorytypes "github.com/kaptra-xyz/kaptra/x/tokenfactory/types"
 )
 
@@ -179,6 +180,13 @@ const UpgradeConfirm = "v15-confirm"
 // changes.
 const UpgradeMarketGuardFixes = "v18-market-guard-fixes"
 
+// UpgradeReserve adds the KPTR reserve (x/reserve): buyers pay dollars into a
+// common reserve and get KPTR, the price follows the dollars and the KPTR
+// burned, and everyone can sell back what they bought. New store only. It
+// starts closed: governance opens it with MsgOpen (coin, first price, limits)
+// after somebody hands it KPTR to sell.
+const UpgradeReserve = "v19-reserve"
+
 // mainnetChainPrefix starts the chain id of the main network
 // (kaptra-mainnet-1), which began with the state of v15-confirm.
 const mainnetChainPrefix = "kaptra-mainnet-"
@@ -263,6 +271,21 @@ func (app *KaptraApp) RegisterUpgradeHandlers() {
 			}
 			return vm, app.GuardKeeper.NumberChanges(ctx)
 		})
+	app.UpgradeKeeper.SetUpgradeHandler(UpgradeReserve,
+		func(ctx context.Context, _ upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {
+			// RunMigrations runs InitGenesis of x/reserve with its default
+			// genesis: closed.
+			return app.ModuleManager.RunMigrations(ctx, app.configurator, fromVM)
+		})
+	upgradeInfo, err := app.UpgradeKeeper.ReadUpgradeInfoFromDisk()
+	if err != nil {
+		panic(fmt.Errorf("failed to read upgrade info from disk: %w", err))
+	}
+	if upgradeInfo.Name == UpgradeReserve && !app.UpgradeKeeper.IsSkipHeight(upgradeInfo.Height) {
+		app.SetStoreLoader(upgradetypes.UpgradeStoreLoader(upgradeInfo.Height, &storetypes.StoreUpgrades{
+			Added: []string{reservetypes.StoreKey},
+		}))
+	}
 	if isMainnet(app.ChainID()) {
 		return
 	}
@@ -411,10 +434,6 @@ func (app *KaptraApp) RegisterUpgradeHandlers() {
 			return vm, nil
 		})
 
-	upgradeInfo, err := app.UpgradeKeeper.ReadUpgradeInfoFromDisk()
-	if err != nil {
-		panic(fmt.Errorf("failed to read upgrade info from disk: %w", err))
-	}
 	if upgradeInfo.Name == UpgradeGateway && !app.UpgradeKeeper.IsSkipHeight(upgradeInfo.Height) {
 		app.SetStoreLoader(upgradetypes.UpgradeStoreLoader(upgradeInfo.Height, &storetypes.StoreUpgrades{
 			Added: []string{gatewaytypes.StoreKey},

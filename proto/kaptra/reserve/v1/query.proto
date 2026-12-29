@@ -1,0 +1,92 @@
+syntax = "proto3";
+package kaptra.reserve.v1;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "google/api/annotations.proto";
+import "kaptra/reserve/v1/reserve.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/reserve/types";
+
+service Query {
+  // State returns the limits, the curve and the price now.
+  rpc State(QueryStateRequest) returns (QueryStateResponse) {
+    option (google.api.http).get = "/kaptra/reserve/v1/state";
+  }
+  rpc Position(QueryPositionRequest) returns (QueryPositionResponse) {
+    option (google.api.http).get = "/kaptra/reserve/v1/position/{address}";
+  }
+  // QuoteBuy tells how much KPTR `pay` buys now.
+  rpc QuoteBuy(QueryQuoteBuyRequest) returns (QueryQuoteBuyResponse) {
+    option (google.api.http).get = "/kaptra/reserve/v1/quote_buy/{pay}";
+  }
+  // QuoteSell tells how many dollars `tokens` bring now.
+  rpc QuoteSell(QueryQuoteSellRequest) returns (QueryQuoteSellResponse) {
+    option (google.api.http).get = "/kaptra/reserve/v1/quote_sell/{tokens}";
+  }
+}
+
+message QueryStateRequest {}
+message QueryStateResponse {
+  Params params = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  Pool pool = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // price of one KPTR in dollars (both coins have 6 decimals).
+  string price = 3 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // available is the KPTR the module holds for sale.
+  string available = 4 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+message QueryPositionRequest {
+  string address = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+message QueryPositionResponse {
+  Position position = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // can_pay is the dollars the account may still spend.
+  string can_pay = 2 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // worth is what selling the whole position brings now.
+  string worth = 3 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+message QueryQuoteBuyRequest {
+  string pay = 1;
+}
+message QueryQuoteBuyResponse {
+  string tokens = 1 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+message QueryQuoteSellRequest {
+  string tokens = 1;
+}
+message QueryQuoteSellResponse {
+  string paid = 1 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
