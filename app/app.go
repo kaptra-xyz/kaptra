@@ -133,6 +133,9 @@ import (
 	permissionskeeper "github.com/kaptra-xyz/kaptra/x/permissions/keeper"
 	permissions "github.com/kaptra-xyz/kaptra/x/permissions/module"
 	permissionstypes "github.com/kaptra-xyz/kaptra/x/permissions/types"
+	reservekeeper "github.com/kaptra-xyz/kaptra/x/reserve/keeper"
+	reserve "github.com/kaptra-xyz/kaptra/x/reserve/module"
+	reservetypes "github.com/kaptra-xyz/kaptra/x/reserve/types"
 	tokenfactorykeeper "github.com/kaptra-xyz/kaptra/x/tokenfactory/keeper"
 	tokenfactory "github.com/kaptra-xyz/kaptra/x/tokenfactory/module"
 	tokenfactorytypes "github.com/kaptra-xyz/kaptra/x/tokenfactory/types"
@@ -167,6 +170,9 @@ var (
 		gatewaytypes.ModuleName: {authtypes.Minter, authtypes.Burner},
 		// guard holds the coins of waiting transfers of guarded accounts
 		guardtypes.ModuleName: nil,
+		// reserve holds the KPTR for sale and the buyers' dollars, and burns KPTR
+		// its holders burn
+		reservetypes.ModuleName: {authtypes.Burner},
 	}
 )
 
@@ -210,6 +216,7 @@ type KaptraApp struct {
 	GuardKeeper        guardkeeper.Keeper
 	CaptureKeeper      capturekeeper.Keeper
 	GatewayKeeper      gatewaykeeper.Keeper
+	ReserveKeeper      reservekeeper.Keeper
 	TokenFactoryKeeper tokenfactorykeeper.Keeper
 	DexKeeper          dexkeeper.Keeper
 	OrderbookKeeper    orderbookkeeper.Keeper
@@ -283,6 +290,7 @@ func NewKaptraApp(
 		guardtypes.StoreKey,
 		capturetypes.StoreKey,
 		gatewaytypes.StoreKey,
+		reservetypes.StoreKey,
 		group.StoreKey,
 		tokenfactorytypes.StoreKey,
 		ibcexported.StoreKey,
@@ -433,6 +441,17 @@ func NewKaptraApp(
 		runtime.NewKVStoreService(keys[gatewaytypes.StoreKey]),
 		app.AccountKeeper.AddressCodec(),
 		app.BankKeeper,
+		govAuthority,
+	)
+
+	// Kaptra: KPTR for dollars from a common reserve, and back, within limits.
+	app.ReserveKeeper = reservekeeper.NewKeeper(
+		appCodec,
+		runtime.NewKVStoreService(keys[reservetypes.StoreKey]),
+		app.AccountKeeper.AddressCodec(),
+		app.AccountKeeper,
+		app.BankKeeper,
+		app.DistrKeeper,
 		govAuthority,
 	)
 
@@ -598,6 +617,7 @@ func NewKaptraApp(
 		guard.NewAppModule(app.GuardKeeper),
 		capture.NewAppModule(app.CaptureKeeper),
 		gateway.NewAppModule(app.GatewayKeeper),
+		reserve.NewAppModule(app.ReserveKeeper),
 		tokenfactory.NewAppModule(app.TokenFactoryKeeper),
 		ibc.NewAppModule(app.IBCKeeper),
 		ibctransfer.NewAppModule(app.TransferKeeper),
@@ -673,6 +693,7 @@ func NewKaptraApp(
 		guardtypes.ModuleName,
 		capturetypes.ModuleName,
 		gatewaytypes.ModuleName,
+		reservetypes.ModuleName,
 		tokenfactorytypes.ModuleName,
 		ibcexported.ModuleName,
 		ibctransfertypes.ModuleName,
@@ -703,6 +724,7 @@ func NewKaptraApp(
 		guardtypes.ModuleName,
 		capturetypes.ModuleName,
 		gatewaytypes.ModuleName,
+		reservetypes.ModuleName,
 		tokenfactorytypes.ModuleName,
 		ibcexported.ModuleName,
 		ibctransfertypes.ModuleName,

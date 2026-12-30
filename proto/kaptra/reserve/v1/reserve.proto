@@ -1,0 +1,136 @@
+syntax = "proto3";
+package kaptra.reserve.v1;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+
+option go_package = "github.com/kaptra-xyz/kaptra/x/reserve/types";
+
+// Params are the limits of the KPTR reserve; governance changes them.
+message Params {
+  // buys_enabled opens buying. Selling back never closes.
+  bool buys_enabled = 1;
+  // fee of every buy and sell. It stays in the reserve, except treasury_share.
+  string fee = 2 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // max_per_wallet is the most dollars one account may have in the reserve.
+  string max_per_wallet = 3 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // max_reserve is the most dollars the reserve accepts from all buyers.
+  string max_reserve = 4 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // treasury_share is the part of the fee that goes to the community pool at
+  // once, 0 to 1. The dollars that back the buyers are never part of it.
+  string treasury_share = 6 [
+    (cosmos_proto.scalar) = "cosmos.Dec",
+    (gogoproto.customtype) = "cosmossdk.io/math.LegacyDec",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // min_trade is the smallest buy, in dollar base units.
+  string min_trade = 5 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+// Pool is the state of the price curve.
+//
+//   price = (virtual_quote + reserve) / stock
+//
+// Dollars in raise the price, dollars out lower it, burned KPTR lowers the
+// stock and raises it. virtual_quote is a number, not money: it sets the first
+// price and how fast the price moves.
+message Pool {
+  // quote_denom is the dollar coin, e.g. KUSDT. Empty until governance opens the reserve.
+  string quote_denom = 1;
+  string virtual_quote = 2 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // stock is the KPTR side of the curve.
+  string stock = 3 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // initial_stock is the stock at the opening. Burns never take the stock
+  // below a tenth of it.
+  string initial_stock = 4 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // reserve is the dollars held for the buyers.
+  string reserve = 5 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // sold is the KPTR buyers may still sell back: the sum of all positions.
+  string sold = 6 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // last_supply is the total KPTR supply seen last; a drop since then is a burn.
+  string last_supply = 7 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // burned is the KPTR burned since the opening.
+  string burned = 8 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+// Position is what one account bought here and has not sold back.
+message Position {
+  string address = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // tokens the account may sell back.
+  string tokens = 2 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+  // paid is the dollars that count against max_per_wallet.
+  string paid = 3 [
+    (cosmos_proto.scalar) = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable) = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+message GenesisState {
+  Params params = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  Pool pool = 2 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  repeated Position positions = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}

@@ -14,6 +14,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/types/module"
 
+	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
 	"github.com/cosmos/cosmos-sdk/x/group"
 
@@ -21,6 +22,7 @@ import (
 	emissiontypes "github.com/kaptra-xyz/kaptra/x/emission/types"
 	gatewaytypes "github.com/kaptra-xyz/kaptra/x/gateway/types"
 	guardtypes "github.com/kaptra-xyz/kaptra/x/guard/types"
+	reservetypes "github.com/kaptra-xyz/kaptra/x/reserve/types"
 	tokenfactorytypes "github.com/kaptra-xyz/kaptra/x/tokenfactory/types"
 )
 
@@ -176,6 +178,21 @@ const UpgradeConfirm = "v15-confirm"
 // changes.
 const UpgradeMarketGuardFixes = "v18-market-guard-fixes"
 
+// UpgradeReserve adds the KPTR reserve (x/reserve): buyers pay dollars into a
+// common reserve and get KPTR, the price follows the dollars and the KPTR
+// burned, and everyone can sell back what they bought. New store only. It
+// starts closed: governance opens it with MsgOpen (coin, first price, limits)
+// after somebody hands it KPTR to sell.
+//
+// The plan's info may carry the terms, so that one vote upgrades and opens:
+//
+//	{"reserve": {"quote_denom": "...", "virtual_quote": "...", "stock": "...", "params": {...}}}
+//
+// The KPTR for sale is then sent to the module's address before the height. If
+// it is not there, or the terms are wrong, the upgrade goes on and the reserve
+// stays closed.
+const UpgradeReserve = "v19-reserve"
+
 // mainnetChainPrefix starts the chain id of the main network
 // (kaptra-mainnet-1), which began with the state of v15-confirm.
 const mainnetChainPrefix = "kaptra-mainnet-"
@@ -221,6 +238,46 @@ func checkUpgradeNames(msgs []sdk.Msg) error {
 	return nil
 }
 
+// claimReserveAccount makes the address of x/reserve a module account. Before
+// the upgrade it is an ordinary address: whoever sends a coin there creates a
+// plain (or vesting) account, and every trade would then fail on it.
+func (app *KaptraApp) claimReserveAccount(ctx context.Context) {
+	addr, perms := app.AccountKeeper.GetModuleAddressAndPermissions(reservetypes.ModuleName)
+	acc := app.AccountKeeper.GetAccount(ctx, addr)
+	if acc == nil {
+		return
+	}
+	if _, ok := acc.(sdk.ModuleAccountI); ok {
+		return
+	}
+	base := authtypes.NewBaseAccount(addr, nil, acc.GetAccountNumber(), acc.GetSequence())
+	app.AccountKeeper.SetModuleAccount(ctx, authtypes.NewModuleAccount(base, reservetypes.ModuleName, perms...))
+}
+
+// openReserve opens the reserve on the terms in the plan's info, if there are
+// any. It never stops the chain: on an error the reserve stays closed and
+// governance can open it later.
+func (app *KaptraApp) openReserve(ctx context.Context, info string) {
+	var terms struct {
+		Reserve json.RawMessage `json:"reserve"`
+	}
+	if json.Unmarshal([]byte(info), &terms) != nil || len(terms.Reserve) == 0 {
+		return
+	}
+	sdkCtx := sdk.UnwrapSDKContext(ctx)
+	var msg reservetypes.MsgOpen
+	err := app.appCodec.UnmarshalJSON(terms.Reserve, &msg)
+	if err == nil {
+		cached, write := sdkCtx.CacheContext()
+		if err = app.ReserveKeeper.Open(cached, &msg); err == nil {
+			write()
+		}
+	}
+	if err != nil {
+		sdkCtx.Logger().Error("v19-reserve: the reserve stays closed", "err", err)
+	}
+}
+
 type usdFeeUpgradeInfo struct {
 	UsdFee    string   `json:"usd_fee"`
 	UsdDenoms []string `json:"usd_denoms"`
@@ -253,6 +310,27 @@ func (app *KaptraApp) RegisterUpgradeHandlers() {
 			}
 			return vm, app.GuardKeeper.NumberChanges(ctx)
 		})
+	app.UpgradeKeeper.SetUpgradeHandler(UpgradeReserve,
+		func(ctx context.Context, plan upgradetypes.Plan, fromVM module.VersionMap) (module.VersionMap, error) {
+			// RunMigrations runs InitGenesis of x/reserve with its default
+			// genesis: closed.
+			vm, err := app.ModuleManager.RunMigrations(ctx, app.configurator, fromVM)
+			if err != nil {
+				return nil, err
+			}
+			app.claimReserveAccount(ctx)
+			app.openReserve(ctx, plan.Info)
+			return vm, nil
+		})
+	upgradeInfo, err := app.UpgradeKeeper.ReadUpgradeInfoFromDisk()
+	if err != nil {
+		panic(fmt.Errorf("failed to read upgrade info from disk: %w", err))
+	}
+	if upgradeInfo.Name == UpgradeReserve && !app.UpgradeKeeper.IsSkipHeight(upgradeInfo.Height) {
+		app.SetStoreLoader(upgradetypes.UpgradeStoreLoader(upgradeInfo.Height, &storetypes.StoreUpgrades{
+			Added: []string{reservetypes.StoreKey},
+		}))
+	}
 	if isMainnet(app.ChainID()) {
 		return
 	}
@@ -383,10 +461,6 @@ func (app *KaptraApp) RegisterUpgradeHandlers() {
 			return vm, app.GuardKeeper.BackfillReceivers(ctx)
 		})
 
-	upgradeInfo, err := app.UpgradeKeeper.ReadUpgradeInfoFromDisk()
-	if err != nil {
-		panic(fmt.Errorf("failed to read upgrade info from disk: %w", err))
-	}
 	if upgradeInfo.Name == UpgradeGateway && !app.UpgradeKeeper.IsSkipHeight(upgradeInfo.Height) {
 		app.SetStoreLoader(upgradetypes.UpgradeStoreLoader(upgradeInfo.Height, &storetypes.StoreUpgrades{
 			Added: []string{gatewaytypes.StoreKey},
